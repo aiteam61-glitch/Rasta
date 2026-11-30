@@ -6,6 +6,7 @@ import { DriverApp } from "./features/driver/DriverApp";
 import { Onboarding } from "./features/onboarding/Onboarding";
 import { RiderIndex, RiderToday } from "./features/rider/RiderToday";
 import { PlannerPage } from "./features/ops/PlannerPage";
+import { LivePage } from "./features/ops/LivePage";
 import { TripPage } from "./features/trip/TripPage";
 import { AlertsPage } from "./features/notifications/AlertsPage";
 
@@ -25,6 +26,7 @@ export function App() {
       </Route>
       <Route path="/ops" element={<AreaLayout area="ops" title="Operations" />}>
         <Route index element={<OpsHome />} />
+        <Route path="live" element={<LivePage />} />
         <Route path="planner" element={<PlannerPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/login" replace />} />

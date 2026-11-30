@@ -23,6 +23,8 @@ export const SOCKET_EVENTS = {
   notificationNew: "notification:new",
   /** A rider raised an SOS: sent to operations. */
   opsSos: "ops:sos",
+  /** An incident was opened, recovered, left unresolved or closed: sent to operations. */
+  opsIncident: "ops:incident",
 } as const;
 
 const lat = z.number().min(-90).max(90);

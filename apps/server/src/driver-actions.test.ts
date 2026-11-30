@@ -306,9 +306,13 @@ describe("idempotency", () => {
   });
 });
 
+/** Dispatch recovery has its own tests (dispatch.test.ts). These tests are about what the cancellation itself does, so nobody else can take the route. */
+const nobodyElseAvailable = () => ts.handle.sqlite.prepare("UPDATE drivers SET state = 'unavailable' WHERE id <> 'drv_1'").run();
+
 describe("'Can't do this trip'", () => {
   it("before the route starts: withdraws the assignment, tells riders nothing is confirmed, and tells operations", async () => {
     const run = await planToday();
+    nobodyElseAvailable();
     const route = routeFor(run, "Aarav Rao");
     const d1 = await driver(1);
     const r = await act(d1, route.id, { action: "cant_do", reason: "vehicle_breakdown", note: "Flat tyre" });
@@ -327,12 +331,13 @@ describe("'Can't do this trip'", () => {
     expect(note[0]!.body).not.toMatch(/new driver|replacement driver is/i);
     const opsNote = sql<{ body: string }>("SELECT body FROM notifications WHERE user_id = 'usr_ops_1' AND type = 'driver_cant_do'");
     expect(opsNote[0]!.body).toContain("Vehicle breakdown");
-    expect(opsNote[0]!.body).toContain("A replacement has not been arranged");
+    expect(opsNote[0]!.body).toContain("nothing is confirmed yet");
     expect(count("SELECT COUNT(*) c FROM audit_logs WHERE action = 'driver.cant_do' AND entity_id = ?", route.id)).toBe(1);
   });
 
   it("the rider's screen says we're arranging an update, not that the driver changed", async () => {
     const run = await planToday();
+    nobodyElseAvailable();
     await act(await driver(1), routeFor(run, "Aarav Rao").id, { action: "cant_do", reason: "driver_unwell" });
     const t = (await (await signInAs(ts.base, "usr_parent_rao"))("GET", "/api/rider/today")).json.riders[0].today[0];
     expect(t.state).toBe("reassigned");
@@ -342,6 +347,7 @@ describe("'Can't do this trip'", () => {
 
   it("after riders were picked up (but not in transit): moves them to exception for operations", async () => {
     const run = await planToday();
+    nobodyElseAvailable();
     const route = routeFor(run, "Aarav Rao");
     const d1 = await driver(1);
     await act(d1, route.id, { action: "start" });

@@ -11,6 +11,7 @@ import {
   auditLogs, driverPositions, drivers, notifications, places, riders, routePlans, routeStops, tripEvents, trips, vehicles,
 } from "../../db/schema.js";
 import { HttpError } from "../../http.js";
+import { createIncident } from "../dispatch/incidents.js";
 import { notifyTripEvent, opsUserIds, queueForPush } from "../notifications/pipeline.js";
 import { densifyPath, distanceMeters, etaMinutes, isStale } from "../tracking/geo.js";
 import {
@@ -39,6 +40,16 @@ export interface StateChange {
 export interface ActionOutcome {
   result: DriverActionResult;
   changes: StateChange[];
+  /** Set when the route was given up: the incident dispatch recovery has to work on. */
+  incidentId?: string;
+}
+
+export interface ActionOptions {
+  /** Who is recorded as acting, when it is not the driver (operations simulating a cancellation). */
+  actor?: SessionUser;
+  source?: "driver" | "ops_simulated";
+  /** Demo: what the simulated partner fleet will answer if dispatch has to ask it. */
+  partnerFleet?: "available" | "unavailable";
 }
 
 export function driverForUser(db: Db, user: SessionUser) {
@@ -201,7 +212,9 @@ const EVENTS_FOR: Record<DriverActionName, string[]> = {
  * One driver action on a route: validated against the state machine, saved as events with actor, time and location, and safe to retry.
  * All the trips named change together or not at all. The same idempotency key never records an action twice.
  */
-export function applyDriverAction({ db, sqlite }: DbHandle, user: SessionUser, routeId: string, body: DriverActionRequest): ActionOutcome {
+export function applyDriverAction({ db, sqlite }: DbHandle, user: SessionUser, routeId: string, body: DriverActionRequest, opts: ActionOptions = {}): ActionOutcome {
+  const actor = opts.actor ?? user;
+  let incidentId: string | undefined;
   const driver = driverForUser(db, user);
   const snap = loadRoute(db, routeId);
   // A route that is not yours looks exactly like a route that does not exist.
@@ -256,7 +269,7 @@ export function applyDriverAction({ db, sqlite }: DbHandle, user: SessionUser, r
     const eventId = `ev_${randomUUID()}`;
     db.update(trips).set({ state: to }).where(eq(trips.id, trip.id)).run();
     db.insert(tripEvents).values({
-      id: eventId, tripId: trip.id, type: eventType as never, actorUserId: user.id, idempotencyKey: key, lat: where?.lat ?? null, lng: where?.lng ?? null,
+      id: eventId, tripId: trip.id, type: eventType as never, actorUserId: actor.id, idempotencyKey: key, lat: where?.lat ?? null, lng: where?.lng ?? null,
       payload: JSON.stringify({ action: body.action, routeId, locationSource: where?.source ?? "none", accuracy: where?.accuracy ?? null, ...extra }), createdAt: at,
     }).run();
     changes.push({ tripId: trip.id, riderId: trip.riderId, routeId, driverId: driver.id, from: trip.state, to, eventType, eventId, at });
@@ -285,16 +298,23 @@ export function applyDriverAction({ db, sqlite }: DbHandle, user: SessionUser, r
       // The assignment is withdrawn: the trips no longer point at this driver's route. Finding a replacement is dispatch's job.
       db.update(trips).set({ routePlanId: null }).where(inArray(trips.id, targets.map((t) => t.id))).run();
       db.insert(auditLogs).values({
-        id: `aud_${randomUUID()}`, actorUserId: user.id, action: "driver.cant_do", entityType: "route_plan", entityId: routeId, before: JSON.stringify({ status: route.status }),
+        id: `aud_${randomUUID()}`, actorUserId: actor.id, action: "driver.cant_do", entityType: "route_plan", entityId: routeId, before: JSON.stringify({ status: route.status }),
         after: JSON.stringify({ status: "cancelled", reason: body.reason, trips: targets.map((t) => t.id) }), reason: `${CANT_DO_LABELS[body.reason]}${body.note ? `: ${body.note}` : ""}`, createdAt: at,
       }).run();
+      // The disruption is recorded as an incident straight away, so it is in the exception queue even if recovery cannot run.
+      incidentId = createIncident(db, {
+        id: `inc_cancel_${routeId}`, kind: "driver_cancelled", source: opts.source ?? "driver", severity: "high",
+        title: `${driver.name} can't do the ${istTime(new Date(route.startsAt ?? snap.stops[0]?.plannedTime ?? at))} ${route.direction} route`,
+        detail: `${CANT_DO_LABELS[body.reason]}${body.note ? `: ${body.note}` : ""}`, serviceDate: route.serviceDate, routeId, driverId: driver.id,
+        tripIds: targets.map((t) => t.id), partnerFleet: opts.partnerFleet ?? "available", openedByUserId: actor.id, at,
+      });
       for (const opId of opsUserIds(db)) {
         const row = {
           id: `nt_${randomUUID()}`, userId: opId, tripId: null, type: "driver_cant_do", title: `${driver.name} can't do a route`,
-          body: `Route ${routeId} on ${route.serviceDate} (${targets.length} rider${targets.length > 1 ? "s" : ""}): ${CANT_DO_LABELS[body.reason]}. A replacement has not been arranged.`,
-          dedupeKey: `cantdo:${routeId}:${opId}`, priority: "high" as const, readAt: null, createdAt: at,
+          body: `Route ${routeId} on ${route.serviceDate} (${targets.length} rider${targets.length > 1 ? "s" : ""}): ${CANT_DO_LABELS[body.reason]}. Dispatch is looking for a replacement: nothing is confirmed yet.`,
+          dedupeKey: `cantdo:${routeId}:${opId}`, priority: "normal" as const, readAt: null, createdAt: at,
         };
-        if (db.insert(notifications).values(row).onConflictDoNothing().run().changes > 0) queueForPush({ id: row.id, userId: opId, type: row.type, title: row.title, body: row.body, tripId: null, priority: "high", createdAt: at, readAt: null });
+        if (db.insert(notifications).values(row).onConflictDoNothing().run().changes > 0) queueForPush({ id: row.id, userId: opId, type: row.type, title: row.title, body: row.body, tripId: null, priority: "normal", createdAt: at, readAt: null });
       }
     }
 
@@ -312,5 +332,5 @@ export function applyDriverAction({ db, sqlite }: DbHandle, user: SessionUser, r
     if (finalRoute.status === "completed" || finalRoute.status === "cancelled") db.delete(driverPositions).where(eq(driverPositions.driverId, driver.id)).run();
   })();
 
-  return { result: { routeId, replayed: false, changes: changes.map((c) => ({ tripId: c.tripId, from: c.from, to: c.to, eventType: c.eventType })), route: buildRouteView(db, routeId) }, changes };
+  return { result: { routeId, replayed: false, changes: changes.map((c) => ({ tripId: c.tripId, from: c.from, to: c.to, eventType: c.eventType })), route: buildRouteView(db, routeId) }, changes, ...(incidentId ? { incidentId } : {}) };
 }

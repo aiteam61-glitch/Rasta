@@ -7,7 +7,7 @@ import { seedDatabase } from "./seed/index.js";
 const WIPE_ORDER = [
   "driver_positions", "location_pings", "trip_events", "planner_runs", "skips", "schedule_exclusions", "subscription_pauses", "leaves", "notifications", "credits", "payments", "invoices", "route_stops", "trips", "route_plans",
   "pool_approvals", "subscriptions", "pools", "consents", "guardians", "children", "safety_contacts", "rosters", "calendar_entries",
-  "documents", "drivers", "vehicles", "riders", "audit_logs", "onboarding_drafts", "waitlist_entries", "users", "organisations", "places",
+  "documents", "drivers", "vehicles", "riders", "audit_logs", "incidents", "onboarding_drafts", "waitlist_entries", "users", "organisations", "places",
 ] as const;
 
 export function wipeData(sqlite: Sqlite): void {

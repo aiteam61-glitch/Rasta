@@ -10,3 +10,4 @@ export * from "./onboarding.js";
 export * from "./rider.js";
 export * from "./planner.js";
 export * from "./tracking.js";
+export * from "./dispatch.js";

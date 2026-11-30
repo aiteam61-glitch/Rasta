@@ -19,6 +19,8 @@ import { broadcastStateChanges, tripLive } from "../modules/tracking/service.js"
 import type { LiveBus } from "../modules/tracking/live-bus.js";
 import { driverActionSchema } from "@rasta/shared";
 import { onboardingRouter } from "./onboarding.js";
+import { announceIncident, closeIncident, openIncident, opsLive, recoverAfterCancellation, runRecovery, simulateCancellation } from "../modules/dispatch/service.js";
+import { closeIncidentSchema, openIncidentSchema, recoverIncidentSchema, simulateCancellationSchema } from "@rasta/shared";
 import { requireAuth } from "../auth/middleware.js";
 import { listNotifications, markNotificationsRead } from "../modules/notifications/feed.js";
 import { withPush } from "../modules/notifications/pipeline.js";
@@ -90,8 +92,13 @@ export function apiRouter(handle: DbHandle, bus: LiveBus) {
     const body = parseBody(driverActionSchema, req.body, res);
     if (!body) return;
     respond(res, () => {
-      const out = withPush(bus, () => applyDriverAction(handle, req.auth!.user, String(req.params.id), body));
-      broadcastStateChanges(bus, out.changes);
+      // If the driver gave the route up, dispatch recovery runs straight away: standby, then nearest eligible, then partner fleet or an unresolved exception.
+      const { out, recovery } = withPush(bus, () => {
+        const done = applyDriverAction(handle, req.auth!.user, String(req.params.id), body);
+        return { out: done, recovery: done.incidentId ? recoverAfterCancellation(handle, done.incidentId, req.auth!.user) : null };
+      });
+      broadcastStateChanges(bus, [...out.changes, ...(recovery?.changes ?? [])]);
+      if (recovery) announceIncident(bus, recovery.incident);
       return out.result;
     });
   });
@@ -128,6 +135,50 @@ export function apiRouter(handle: DbHandle, bus: LiveBus) {
   });
   router.get("/ops/planner/runs", requireRole("ops_admin"), (_req, res) => respond(res, () => ({ runs: listPlannerRuns(db) })));
   router.get("/ops/planner/runs/:id", requireRole("ops_admin"), (req, res) => respond(res, () => getPlannerRun(db, String(req.params.id))));
+
+  // Live console and dispatch recovery (operations only).
+  router.get("/ops/live", requireRole("ops_admin"), (_req, res) => respond(res, () => opsLive(db)));
+  /** Simulate a driver cancelling a route. Same path as the driver's own "can't do this trip", with operations as the actor. */
+  router.post("/ops/dispatch/simulate-cancellation", requireRole("ops_admin"), (req, res) => {
+    const body = parseBody(simulateCancellationSchema, req.body, res);
+    if (!body) return;
+    respond(res, () => {
+      const out = withPush(bus, () => simulateCancellation(handle, req.auth!.user, body));
+      broadcastStateChanges(bus, out.changes);
+      announceIncident(bus, out.incident);
+      return out.incident;
+    });
+  });
+  /** Open an incident (a disruption that stays in the exception queue until it is closed with a recorded outcome). */
+  router.post("/ops/incidents", requireRole("ops_admin"), (req, res) => {
+    const body = parseBody(openIncidentSchema, req.body, res);
+    if (!body) return;
+    respond(res, () => {
+      const incident = withPush(bus, () => openIncident(handle, req.auth!.user, body));
+      announceIncident(bus, incident);
+      return incident;
+    });
+  });
+  /** Run dispatch recovery again for an incident that has riders without a driver. */
+  router.post("/ops/incidents/:id/recover", requireRole("ops_admin"), (req, res) => {
+    const body = parseBody(recoverIncidentSchema, req.body ?? {}, res);
+    if (!body) return;
+    respond(res, () => {
+      const out = withPush(bus, () => runRecovery(handle, String(req.params.id), req.auth!.user, body.partnerFleet ? { partnerFleet: body.partnerFleet } : {}));
+      broadcastStateChanges(bus, out.changes);
+      announceIncident(bus, out.incident);
+      return out.incident;
+    });
+  });
+  router.post("/ops/incidents/:id/close", requireRole("ops_admin"), (req, res) => {
+    const body = parseBody(closeIncidentSchema, req.body, res);
+    if (!body) return;
+    respond(res, () => {
+      const incident = withPush(bus, () => closeIncident(handle, req.auth!.user, String(req.params.id), body));
+      announceIncident(bus, incident);
+      return incident;
+    });
+  });
 
   /** Wipes application data and reloads the deterministic seed. Demo mode only; sessions are kept. */
   router.post("/ops/demo/reset", requireRole("ops_admin"), (req, res) => {

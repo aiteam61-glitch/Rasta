@@ -21,6 +21,11 @@ export interface NoticeContext {
   date?: string;
   creditPaise?: number;
   reason?: string;
+  /** Dispatch recovery: this driver replaces one who could not do the ride. */
+  replacement?: boolean;
+  previousDriverName?: string;
+  /** Expected pickup, ISO UTC, from the rebuilt route. */
+  pickupAt?: string;
 }
 
 export interface TripNotice {
@@ -63,6 +68,13 @@ export function describeTripEvent(type: TripEventType, who: Who, at: string, c: 
     case "scheduled":
       return null;
     case "assigned":
+      if (c.replacement) {
+        const vehicle = c.vehicleType ? ` in ${/^[aeiou]/i.test(c.vehicleType) ? "an" : "a"} ${c.vehicleType}${c.registration ? ` (${c.registration})` : ""}` : "";
+        return normal(
+          "New driver confirmed",
+          `${c.previousDriverName ?? "Your earlier driver"} can't do ${n}'s ride, so ${driver}${vehicle} will pick ${n} up instead.${c.pickupAt ? ` Expected pickup about ${istTime(c.pickupAt)}` : ""}${c.windowStart ? ` (window ${to12(c.windowStart)} to ${to12(c.windowEnd ?? c.windowStart)})` : ""}. Demo data: driver details are seeded, not a real verification.`,
+        );
+      }
       return normal(
         `Driver confirmed for ${c.date ?? "your ride"}`,
         `${n}: ${driver}${c.vehicleType ? ` in ${/^[aeiou]/i.test(c.vehicleType) ? "an" : "a"} ${c.vehicleType}${c.registration ? ` (${c.registration})` : ""}` : ""}.${c.windowStart ? ` Pickup between ${to12(c.windowStart)} and ${to12(c.windowEnd ?? c.windowStart)}.` : ""} Demo data: driver details are seeded, not a real verification.`,

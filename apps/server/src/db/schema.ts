@@ -488,6 +488,40 @@ export const notifications = sqliteTable(
   (t) => [uniqueIndex("notifications_dedupe_uq").on(t.dedupeKey), index("notifications_user_idx").on(t.userId, t.createdAt)],
 );
 
+/** A disruption operations has to track to a recorded outcome (PRD 24). One row per incident; the recovery reasoning is stored as JSON. */
+export const incidents = sqliteTable(
+  "incidents",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind", { enum: ["driver_cancelled", "vehicle_issue", "delay", "safety", "other"] }).notNull(),
+    source: text("source", { enum: ["driver", "ops_simulated", "ops_manual"] }).notNull(),
+    status: text("status", { enum: ["open", "recovered", "unresolved", "closed"] }).notNull(),
+    severity: text("severity", { enum: ["normal", "high"] }).notNull().default("normal"),
+    title: text("title").notNull(),
+    detail: text("detail"),
+    serviceDate: text("service_date").notNull(),
+    /** The route this is about: for a cancellation, the route that was given up. */
+    routePlanId: text("route_plan_id"),
+    /** The driver who could not do it. */
+    driverId: text("driver_id"),
+    /** JSON array of the trips affected. */
+    tripIds: text("trip_ids").notNull(),
+    /** JSON: the latest recovery attempt and its reasoning (RecoveryLog). */
+    recovery: text("recovery"),
+    attempts: integer("attempts").notNull().default(0),
+    /** Demo: what the simulated partner fleet answers when asked. */
+    partnerFleet: text("partner_fleet", { enum: ["available", "unavailable"] }).notNull().default("available"),
+    openedByUserId: text("opened_by_user_id").references(() => users.id),
+    createdAt: text("created_at").notNull(),
+    resolvedAt: text("resolved_at"),
+    closedAt: text("closed_at"),
+    closedByUserId: text("closed_by_user_id").references(() => users.id),
+    remedy: text("remedy", { enum: ["replacement_confirmed", "partner_fleet", "alternative_time", "credit", "refund", "other"] }),
+    closeNote: text("close_note"),
+  },
+  (t) => [index("incidents_status_idx").on(t.status, t.createdAt), index("incidents_route_idx").on(t.routePlanId)],
+);
+
 export const auditLogs = sqliteTable(
   "audit_logs",
   {

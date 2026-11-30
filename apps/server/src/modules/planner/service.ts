@@ -24,15 +24,18 @@ export interface RunOptions {
 }
 
 /** Everything the pure planner needs for one date, read from the database. */
-function loadInput(db: Db, date: string): { trips: PlannerTrip[]; drivers: PlannerDriver[]; busy: BusyInterval[] } {
+export function loadPlannerInput(db: Db, date: string, onlyTripIds?: string[]): { trips: PlannerTrip[]; drivers: PlannerDriver[]; busy: BusyInterval[] } {
   const placeMap = new Map(db.select().from(places).all().map((p) => [p.id, p]));
   const toPlace = (id: string): PlannerPlace => {
     const p = placeMap.get(id)!;
     return { id: p.id, label: p.label, lat: p.lat, lng: p.lng };
   };
 
-  // Only trips that are still waiting for a driver. Assigned and locked trips are never replanned.
-  const rows = db.select().from(trips).where(and(eq(trips.serviceDate, date), eq(trips.state, "scheduled"))).all();
+  // Normally only trips that are still waiting for a driver: assigned and locked trips are never replanned.
+  // Dispatch recovery names the trips that lost their driver instead, whatever state they are in.
+  const rows = onlyTripIds
+    ? db.select().from(trips).where(and(eq(trips.serviceDate, date), inArray(trips.id, onlyTripIds.length > 0 ? onlyTripIds : ["-"]))).all()
+    : db.select().from(trips).where(and(eq(trips.serviceDate, date), eq(trips.state, "scheduled"))).all();
   const subMap = new Map(db.select().from(subscriptions).all().map((s) => [s.id, s]));
   const riderMap = new Map(db.select().from(riders).all().map((r) => [r.id, r]));
   const family = new Map(db.select().from(children).all().map((c) => [c.riderId, c.familyKey]));
@@ -86,7 +89,7 @@ export function runPlanner(handle: DbHandle, opts: RunOptions): PlannerRunView {
   if (opts.date < todayIst()) throw new HttpError(400, "date_in_past", "The planner can only plan today or a later date.");
 
   const cfg: PlannerConfig = { ...DEFAULT_PLANNER_CONFIG, ...opts.config, weights: { ...DEFAULT_PLANNER_CONFIG.weights, ...opts.config?.weights } };
-  const input = loadInput(db, opts.date);
+  const input = loadPlannerInput(db, opts.date);
   const t0 = performance.now();
   const result: PlannerResultView = planRoutes({ serviceDate: opts.date, ...input }, cfg);
   const executionMs = Math.max(1, Math.round(performance.now() - t0));
@@ -181,7 +184,7 @@ export function getPlannerRun(db: Db, id: string): PlannerRunView {
 }
 
 /** Cached geometry for a route: from the driver's home through every stop, a point about every 60 m. Straight segments (Demo: no routing service). */
-function waypointsFor(route: PlannerResultView["routes"][number], drivers: PlannerDriver[]): string {
+export function waypointsFor(route: PlannerResultView["routes"][number], drivers: PlannerDriver[]): string {
   const home = drivers.find((d) => d.id === route.driverId)?.home;
   const corners = [...(home ? [home] : []), ...route.stops.map((s) => ({ lat: s.lat, lng: s.lng }))];
   const dense = densifyPath(corners, 60).map((p) => ({ lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6 }));
