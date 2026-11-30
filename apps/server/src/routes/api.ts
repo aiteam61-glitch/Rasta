@@ -13,11 +13,17 @@ import { generateTrips, GENERATION_WINDOW_DAYS } from "../services/trip-generato
 import { addDays } from "@rasta/shared";
 import { todayIst } from "../clock.js";
 import { z } from "zod";
+import { getPlannerRun, listPlannerRuns, runPlanner } from "../modules/planner/service.js";
 import { onboardingRouter } from "./onboarding.js";
 
 const generateQuery = z.object({
   date: z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/, "Use a date like 2026-12-01").optional(),
   days: z.coerce.number().int().min(1, "days must be at least 1").max(14, "days can be at most 14").default(GENERATION_WINDOW_DAYS),
+});
+
+const plannerQuery = z.object({
+  date: z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/, "Use a date like 2026-12-01").optional(),
+  commit: z.enum(["true", "false"]).default("true"),
 });
 
 export function apiRouter(handle: DbHandle) {
@@ -58,6 +64,19 @@ export function apiRouter(handle: DbHandle) {
     if (!q.success) return void sendError(res, 400, "validation_failed", q.error.issues.map((i) => i.message).join("; "));
     respond(res, () => generateTrips(handle, { from: q.data.date ?? addDays(todayIst(), 1), days: q.data.days, actorUserId: req.auth!.user.id }));
   });
+
+  /**
+   * Runs the planner for a service date (default: tomorrow, i.e. tonight's run). With commit=false it only previews.
+   * Committing assigns drivers, saves route plans and stops, notifies riders and writes the planner run log.
+   * Trips that are already assigned are never replanned.
+   */
+  router.post("/ops/planner/run", requireRole("ops_admin"), (req, res) => {
+    const q = plannerQuery.safeParse(req.query);
+    if (!q.success) return void sendError(res, 400, "validation_failed", q.error.issues.map((i) => i.message).join("; "));
+    respond(res, () => runPlanner(handle, { date: q.data.date ?? addDays(todayIst(), 1), commit: q.data.commit === "true", actorUserId: req.auth!.user.id }));
+  });
+  router.get("/ops/planner/runs", requireRole("ops_admin"), (_req, res) => respond(res, () => ({ runs: listPlannerRuns(db) })));
+  router.get("/ops/planner/runs/:id", requireRole("ops_admin"), (req, res) => respond(res, () => getPlannerRun(db, String(req.params.id))));
 
   /** Wipes application data and reloads the deterministic seed. Demo mode only; sessions are kept. */
   router.post("/ops/demo/reset", requireRole("ops_admin"), (req, res) => {

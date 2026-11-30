@@ -4,6 +4,7 @@ import { Login } from "./pages/Login";
 import { AreaHome } from "./pages/AreaHome";
 import { Onboarding } from "./features/onboarding/Onboarding";
 import { RiderIndex, RiderToday } from "./features/rider/RiderToday";
+import { PlannerPage } from "./features/ops/PlannerPage";
 
 export function App() {
   return (
@@ -19,6 +20,7 @@ export function App() {
       </Route>
       <Route path="/ops" element={<AreaLayout area="ops" title="Operations" />}>
         <Route index element={<AreaHome area="ops" />} />
+        <Route path="planner" element={<PlannerPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>

@@ -25,6 +25,8 @@ export interface TripView {
   note: string | null;
   skip: SkipEligibility;
   creditPaise: number;
+  /** The driver and vehicle once the planner has assigned the trip. Seeded demo records, not a real verification. */
+  assignment: { driverName: string; vehicleType: string; registration: string } | null;
 }
 
 export type DayKind =

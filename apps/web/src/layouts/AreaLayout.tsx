@@ -1,4 +1,4 @@
-import { Link, Navigate, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Navigate, Outlet, useNavigate } from "react-router-dom";
 import { ROLE_HOME_AREA, ROLE_LABELS, type AppArea } from "@rasta/shared";
 import { useAuth } from "../auth";
 import { DemoBadge } from "../components/DemoBadge";
@@ -41,7 +41,16 @@ export function AreaLayout({ area, title }: { area: AppArea; title: string }) {
           </button>
         </div>
       </header>
-      <main className={rider ? "flex flex-1 flex-col" : "mx-auto max-w-5xl p-4"}>
+      {area === "ops" && allowed && (
+        <nav aria-label="Operations" className="flex gap-1 border-b border-slate-200 bg-white px-4">
+          {[["/ops", "Overview", true], ["/ops/planner", "Planner", false]].map(([to, text, end]) => (
+            <NavLink key={String(to)} to={String(to)} end={Boolean(end)} className={({ isActive }) => `inline-flex min-h-11 items-center px-3 font-medium ${isActive ? "border-b-4 border-teal-700 text-teal-900" : "text-slate-600"}`}>
+              {String(text)}
+            </NavLink>
+          ))}
+        </nav>
+      )}
+      <main className={rider ? "flex flex-1 flex-col" : "mx-auto max-w-6xl p-4"}>
         {allowed ? (
           <Outlet />
         ) : (

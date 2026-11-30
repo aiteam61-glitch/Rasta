@@ -65,4 +65,15 @@ Rules (one shared function in `packages/shared/src/schedule.ts`, used by generat
 ## Rider Today
 `/rider/today` shows the next trip with its status, today's trips, upcoming trips and a month calendar (holiday, exam, half day, skip, pause, leave and off days are marked with an icon and text). **Skip this ride** works until 12 hours before pickup (`skipCutoffHours` in the pricing config): it moves the trip to `skipped`, saves a trip event, records the skip so later generation respects it, and adds a credit to the append-only ledger. After the cut-off the server refuses. Retried skips create no second credit.
 
-Status: onboarding and trip generation are done. The planner and the driver and ops screens are later milestones.
+## Planner
+`POST /api/ops/planner/run?date=YYYY-MM-DD&commit=true|false` (operations admin; screen at `/ops/planner`) plans the scheduled trips for a service date (default: tomorrow, i.e. "tonight's planner"). `commit=false` previews and changes nothing.
+
+1. **Group** trips by destination, direction, vehicle class and pickup window (windows starting within 10 minutes of the first in a cluster go together).
+2. **Hard constraints first:** vehicle seats, driver availability (state, overlapping routes, a turnaround gap), document validity checked **on the service date**, approved pools only (siblings of one household may share; everyone else rides alone unless they are in the same approved pool), a maximum ride time per rider (45 min), and pickup windows. Standby drivers are held back and used only as a last resort. A pool that breaks capacity or ride-time limits is split, never squeezed.
+3. **Order stops** with nearest-neighbour then 2-opt, using a travel-time function: a cached matrix when one is supplied, otherwise straight-line distance with a speed assumption (**Demo**: no routing service is called).
+4. **Score** the eligible drivers: 0.4 continuity + 0.3 proximity + 0.2 reliability + 0.1 capacity fit (weights in `DEFAULT_PLANNER_CONFIG`, `packages/shared/src/planner.ts`; they are normalised). Ties go to the lower driver id, so the same input always gives the same plan.
+5. **Commit** (one transaction): route plans and stops, trips set to `assigned` with an `assigned` trip event, notifications to the riders and guardians, a `planner_runs` log with the explanation for every route and the reason for every unassigned trip, and an audit entry. Trips that cannot be planned stay `scheduled`; their riders are told "we're arranging an update", never that a driver is confirmed.
+
+Re-running only looks at trips still `scheduled`, so committed assignments are never overwritten, and drivers on earlier routes for that date stay busy. The pure planner lives in `apps/server/src/modules/planner`; `service.ts` there is the only part that touches the database. Riders see the driver and vehicle (a Demo record) on `/rider/today` once their trip is assigned.
+
+Status: onboarding, trip generation and the planner are done. The driver app, live tracking, dispatch recovery and the rest of the ops console are later milestones.

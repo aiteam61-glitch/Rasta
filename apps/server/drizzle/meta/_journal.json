@@ -22,6 +22,13 @@
       "when": 1796018950177,
       "tag": "0002_trip_generation",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796021093537,
+      "tag": "0003_planner",
+      "breakpoints": true
     }
   ]
 }

@@ -361,6 +361,13 @@ export const routePlans = sqliteTable(
     status: text("status", { enum: ["draft", "published", "locked", "completed", "cancelled"] }).notNull(),
     /** Human-readable assignment rationale (PRD DSP-05). */
     explanation: text("explanation").notNull(),
+    /** The planner run that created this plan, when there was one. */
+    plannerRunId: text("planner_run_id"),
+    /** The driver's total planner score (0 to 1). */
+    score: real("score"),
+    /** When the route starts (driver leaves for the first stop) and ends, ISO UTC. Used to keep a driver off overlapping routes. */
+    startsAt: text("starts_at"),
+    endsAt: text("ends_at"),
     createdAt: text("created_at").notNull(),
   },
   (t) => [index("route_plans_date_idx").on(t.serviceDate), index("route_plans_driver_idx").on(t.driverId)],
@@ -644,4 +651,28 @@ export const skips = sqliteTable(
     createdAt: text("created_at").notNull(),
   },
   (t) => [uniqueIndex("skips_uq").on(t.subscriptionId, t.serviceDate, t.direction)],
+);
+
+// ---- Planner run log ---------------------------------------------------------------------------------------------
+
+/** One row per committed planner run: counts, timing, warnings and the full result with a reason for every assignment and every unassigned trip. */
+export const plannerRuns = sqliteTable(
+  "planner_runs",
+  {
+    id: text("id").primaryKey(),
+    serviceDate: text("service_date").notNull(),
+    actorUserId: text("actor_user_id").references(() => users.id),
+    inputTrips: integer("input_trips").notNull(),
+    groupCount: integer("group_count").notNull(),
+    routeCount: integer("route_count").notNull(),
+    assignedTrips: integer("assigned_trips").notNull(),
+    unassignedCount: integer("unassigned_count").notNull(),
+    warnings: text("warnings").notNull(), // JSON array
+    executionMs: integer("execution_ms").notNull(),
+    travelSource: text("travel_source", { enum: ["straight_line_estimate", "cached_matrix"] }).notNull(),
+    config: text("config").notNull(), // JSON: the weights and limits used
+    result: text("result").notNull(), // JSON: groups, routes with explanations, unassigned trips with reasons
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("planner_runs_date_idx").on(t.serviceDate)],
 );

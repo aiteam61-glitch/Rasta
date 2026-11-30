@@ -6,7 +6,7 @@ import {
 } from "@rasta/shared";
 import { now, todayIst } from "../clock.js";
 import type { Db } from "../db/client.js";
-import { auditLogs, credits, notifications, places, riders, skips, subscriptions, tripEvents, trips } from "../db/schema.js";
+import { auditLogs, credits, drivers, notifications, places, riders, routePlans, skips, subscriptions, tripEvents, trips, vehicles } from "../db/schema.js";
 import { HttpError } from "../http.js";
 import { canViewRider, riderIdsForUser } from "./access.js";
 import { loadScheduleInput } from "./schedule-input.js";
@@ -35,11 +35,28 @@ function skipEligibility(trip: TripRow, at: Date): SkipEligibility {
   return { allowed: true, cutoffAt };
 }
 
-function toTripView(trip: TripRow, sub: Sub, at: Date): TripView {
+type Assignments = Map<string, NonNullable<TripView["assignment"]>>;
+
+/** The driver and vehicle behind each route plan, for trips the planner has assigned. */
+function assignmentsFor(db: Db, planIds: (string | null)[]): Assignments {
+  const ids = [...new Set(planIds.filter((p): p is string => !!p))];
+  if (ids.length === 0) return new Map();
+  const rows = db
+    .select({ planId: routePlans.id, driverName: drivers.name, vehicleType: vehicles.type, registration: vehicles.registration })
+    .from(routePlans)
+    .leftJoin(drivers, eq(drivers.id, routePlans.driverId))
+    .leftJoin(vehicles, eq(vehicles.id, routePlans.vehicleId))
+    .where(inArray(routePlans.id, ids))
+    .all();
+  return new Map(rows.flatMap((r) => (r.driverName && r.vehicleType && r.registration ? [[r.planId, { driverName: r.driverName, vehicleType: r.vehicleType, registration: r.registration }] as const] : [])));
+}
+
+function toTripView(trip: TripRow, sub: Sub, at: Date, assignments: Assignments): TripView {
   return {
     id: trip.id, serviceDate: trip.serviceDate, pickupDate: addDays(trip.serviceDate, trip.dayOffset), direction: trip.direction,
     windowStart: trip.windowStart, windowEnd: trip.windowEnd, dayOffset: trip.dayOffset, state: trip.state, stateLabel: TRIP_STATE_LABELS[trip.state],
     note: null, skip: skipEligibility(trip, at), creditPaise: skipCreditPaise(sub),
+    assignment: trip.routePlanId ? (assignments.get(trip.routePlanId) ?? null) : null,
   };
 }
 
@@ -61,8 +78,9 @@ export function todayForUser(db: Db, user: SessionUser): TodayResponse {
   for (const { rider, sub } of activeSubscriptions(db, user)) {
     // A night shift's morning return belongs to yesterday's service date, so look back one day.
     const rows = db.select().from(trips).where(and(eq(trips.subscriptionId, sub.id), between(trips.serviceDate, addDays(today, -1), addDays(today, 14)))).all();
+    const assignments = assignmentsFor(db, rows.map((t) => t.routePlanId));
     const views = rows
-      .map((t) => toTripView(t, sub, at))
+      .map((t) => toTripView(t, sub, at, assignments))
       .sort((a, b) => pickupAt(a.serviceDate, a.dayOffset, a.windowStart).getTime() - pickupAt(b.serviceDate, b.dayOffset, b.windowStart).getTime());
     const todays = views.filter((v) => v.pickupDate === today);
     const open = views.filter((v) => !FINAL.includes(v.state) && v.pickupDate >= today);

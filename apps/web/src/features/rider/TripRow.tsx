@@ -4,7 +4,7 @@ import { api, ApiError } from "../../api";
 import { rupees, shortDate, to12, weekdayShort } from "../onboarding/ui";
 import { STATE_ICON, directionLabel, stateChipClass } from "./labels";
 
-export type SkippableTrip = Pick<TripView, "id" | "state" | "stateLabel" | "skip" | "creditPaise">;
+export type SkippableTrip = Pick<TripView, "id" | "state" | "stateLabel" | "skip" | "creditPaise"> & { assignment?: TripView["assignment"] };
 
 interface Props {
   direction: Direction;
@@ -54,6 +54,9 @@ export function TripRow({ direction, riderKind, windowStart, windowEnd, date, no
         {trip ? <span className={stateChipClass(trip.state)}>{STATE_ICON[trip.state]} {trip.stateLabel}</span> : <span className="chip grey">◷ Not created yet</span>}
       </div>
 
+      {trip?.assignment && (
+        <small>Driver {trip.assignment.driverName}, {trip.assignment.vehicleType} {trip.assignment.registration} <span className="chip grey" style={{ padding: "1px 8px" }}>Demo record</span></small>
+      )}
       {trip?.skip.allowed && !confirming && (
         <button type="button" className="btn alt" style={{ minHeight: 44, padding: 10 }} onClick={() => setConfirming(true)}>Skip this ride</button>
       )}
