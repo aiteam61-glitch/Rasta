@@ -15,6 +15,13 @@
       "when": 1796017224451,
       "tag": "0001_onboarding",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796018950177,
+      "tag": "0002_trip_generation",
+      "breakpoints": true
     }
   ]
 }

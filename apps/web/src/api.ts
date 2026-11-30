@@ -43,11 +43,12 @@ export interface FetchState<T> {
   reload: () => void;
 }
 
-export function useApi<T>(path: string): FetchState<T> {
+/** `refreshKey` re-fetches when it changes, so a parent can refresh data after a change it knows about. */
+export function useApi<T>(path: string, refreshKey = 0): FetchState<T> {
   const [tick, setTick] = useState(0);
   // The result remembers which request produced it, so "loading" is derived rather than set inside the effect.
   const [result, setResult] = useState<{ key: string; data: T | null; error: ApiError | null } | null>(null);
-  const key = `${path}#${tick}`;
+  const key = `${path}#${tick}#${refreshKey}`;
 
   useEffect(() => {
     let cancelled = false;

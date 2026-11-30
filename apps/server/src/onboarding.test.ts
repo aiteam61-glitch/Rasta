@@ -181,13 +181,17 @@ describe("school path", () => {
     expect(again.json.subscriptionId).toBe(done.json.subscriptionId);
     expect(count("SELECT COUNT(*) c FROM subscriptions WHERE owner_user_id = ?", user.id)).toBe(1);
 
-    // Today shows the plan and a 7-day preview with reasons for missing days (school holiday on 3 Dec, weekend).
+    // Confirming created the first trips straight away, so Today has a next ride. Holidays and weekends have none, with reasons.
     const today = (await c("GET", "/api/rider/today")).json;
     expect(today.riders).toHaveLength(1);
-    const days = Object.fromEntries(today.riders[0].preview.map((d: any) => [d.date, d]));
-    expect(days["2026-12-01"].trips).toHaveLength(2);
-    expect(days["2026-12-03"].reason.code).toBe("holiday");
-    expect(days["2026-12-05"].reason.code).toBe("not_travel_day");
+    expect(today.riders[0].next).toMatchObject({ serviceDate: "2026-12-01", direction: "outbound", state: "scheduled", windowStart: "07:30" });
+    expect(count("SELECT COUNT(*) c FROM trips WHERE subscription_id = ? AND state = 'scheduled'", done.json.subscriptionId)).toBeGreaterThan(5);
+    expect(count("SELECT COUNT(*) c FROM trips WHERE subscription_id = ? AND service_date = '2026-12-03'", done.json.subscriptionId)).toBe(0);
+    const month = (await c("GET", "/api/rider/schedule?month=2026-12")).json;
+    const days = Object.fromEntries(month.riders[0].days.map((d: any) => [d.date, d]));
+    expect(days["2026-12-01"].kind).toBe("ride");
+    expect(days["2026-12-03"].kind).toBe("holiday");
+    expect(days["2026-12-05"].kind).toBe("off");
     expect((await c("GET", "/api/onboarding/state")).json.hasSubscription).toBe(true);
   });
 
@@ -268,9 +272,12 @@ describe("work path", () => {
     expect(handle.sqlite.prepare("SELECT name, phone FROM safety_contacts WHERE rider_id = ?").get(done.json.riderId)).toEqual({ name: "Friend Test", phone: "+919000066666" });
     expect(handle.sqlite.prepare("SELECT role FROM users WHERE id = ?").get(user.id)).toEqual({ role: "adult" });
 
-    // The HR roster has not arrived, so every day explains why there is no trip.
-    const days = (await c("GET", "/api/rider/today")).json.riders[0].preview;
-    expect(days.every((d: any) => d.reason?.code === "awaiting_roster")).toBe(true);
+    // The HR roster has not arrived, so no trips exist and every upcoming day explains why.
+    expect(count("SELECT COUNT(*) c FROM trips WHERE subscription_id = ?", done.json.subscriptionId)).toBe(0);
+    const month = (await c("GET", "/api/rider/schedule?month=2026-12")).json;
+    const upcoming = month.riders[0].days.filter((d: any) => d.date >= "2026-12-01");
+    expect(upcoming.every((d: any) => d.kind === "awaiting_roster")).toBe(true);
+    expect(handle.sqlite.prepare("SELECT DISTINCT code FROM schedule_exclusions WHERE subscription_id = ?").all(done.json.subscriptionId)).toEqual([{ code: "awaiting_roster" }]);
   });
 
   it("enforces adult age and company-only employers", async () => {

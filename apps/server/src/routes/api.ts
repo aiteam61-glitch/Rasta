@@ -6,10 +6,19 @@ import type { DbHandle } from "../db/client.js";
 import { auditLogs } from "../db/schema.js";
 import { resetAndSeed } from "../db/reset.js";
 import { tableCounts } from "../db/summary.js";
-import { sendError } from "../http.js";
+import { respond, sendError } from "../http.js";
 import { getDriverForUser, listRidersForUser } from "../services/access.js";
-import { todayForUser } from "../services/today.js";
+import { scheduleForUser, skipTrip, todayForUser } from "../services/rider-trips.js";
+import { generateTrips, GENERATION_WINDOW_DAYS } from "../services/trip-generator.js";
+import { addDays } from "@rasta/shared";
+import { todayIst } from "../clock.js";
+import { z } from "zod";
 import { onboardingRouter } from "./onboarding.js";
+
+const generateQuery = z.object({
+  date: z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/, "Use a date like 2026-12-01").optional(),
+  days: z.coerce.number().int().min(1, "days must be at least 1").max(14, "days can be at most 14").default(GENERATION_WINDOW_DAYS),
+});
 
 export function apiRouter(handle: DbHandle) {
   const { db, sqlite } = handle;
@@ -20,10 +29,13 @@ export function apiRouter(handle: DbHandle) {
     const user = req.auth!.user;
     res.json({ user, riders: listRidersForUser(db, user) });
   });
-  router.get("/rider/today", requireRole("parent", "adult"), (req, res) => {
-    res.json(todayForUser(db, req.auth!.user));
+  router.get("/rider/today", requireRole("parent", "adult"), (req, res) => respond(res, () => todayForUser(db, req.auth!.user)));
+  router.get("/rider/schedule", requireRole("parent", "adult"), (req, res) => {
+    const month = typeof req.query.month === "string" ? req.query.month : todayIst().slice(0, 7);
+    respond(res, () => scheduleForUser(db, req.auth!.user, month));
   });
-  router.use("/onboarding", onboardingRouter(db));
+  router.post("/rider/trips/:id/skip", requireRole("parent", "adult"), (req, res) => respond(res, () => skipTrip(db, req.auth!.user, String(req.params.id))));
+  router.use("/onboarding", onboardingRouter(handle));
 
   // Driver area: drivers only, only their own record.
   router.get("/driver/me", requireRole("driver"), (req, res) => {
@@ -35,6 +47,16 @@ export function apiRouter(handle: DbHandle) {
   // Ops area: operations admins only.
   router.get("/ops/summary", requireRole("ops_admin"), (req, res) => {
     res.json({ user: req.auth!.user, demoMode: config.demoMode, fixedClock: config.fixedClock, now: now().toISOString(), tables: tableCounts(sqlite) });
+  });
+
+  /**
+   * Generates trip instances from the schedule rules for a window of days starting at `date` (default: tomorrow).
+   * Safe to run repeatedly. The nightly job does the same for the next 7 days.
+   */
+  router.post("/ops/generate-trips", requireRole("ops_admin"), (req, res) => {
+    const q = generateQuery.safeParse(req.query);
+    if (!q.success) return void sendError(res, 400, "validation_failed", q.error.issues.map((i) => i.message).join("; "));
+    respond(res, () => generateTrips(handle, { from: q.data.date ?? addDays(todayIst(), 1), days: q.data.days, actorUserId: req.auth!.user.id }));
   });
 
   /** Wipes application data and reloads the deterministic seed. Demo mode only; sessions are kept. */

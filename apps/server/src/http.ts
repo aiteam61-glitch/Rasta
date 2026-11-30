@@ -26,6 +26,16 @@ export function zodDetails(error: { issues: { path: PropertyKey[]; message: stri
   return error.issues.map((i) => ({ path: i.path.map(String).join("."), message: i.message }));
 }
 
+/** Runs a service call and sends its result, mapping HttpError to the JSON error shape. */
+export function respond(res: Response, fn: () => unknown) {
+  try {
+    res.json(fn());
+  } catch (e) {
+    if (e instanceof HttpError) return void sendError(res, e.status, e.code, e.message, e.details);
+    throw e;
+  }
+}
+
 /** Parse and validate untrusted input; responds 400 and returns null on failure. */
 export function parseBody<T>(schema: ZodType<T>, body: unknown, res: Response): T | null {
   const result = schema.safeParse(body);

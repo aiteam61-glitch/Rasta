@@ -1,5 +1,7 @@
 /** Persisted trip event types, PRD requirement TRK-03. */
 export const TRIP_EVENT_TYPES = [
+  "scheduled",
+  "skipped",
   "assigned",
   "en_route",
   "arrived_pickup",

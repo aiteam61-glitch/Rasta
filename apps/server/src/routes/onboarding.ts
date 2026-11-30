@@ -4,7 +4,9 @@ import { PRICING_CONFIG, SERVICE_AREA, draftSaveSchema, locateSchema, startSchem
 import { requireRole } from "../auth/middleware.js";
 import { todayIst } from "../clock.js";
 import { config } from "../config.js";
-import type { Db } from "../db/client.js";
+import type { DbHandle } from "../db/client.js";
+import { addDays } from "@rasta/shared";
+import { generateTrips, GENERATION_WINDOW_DAYS } from "../services/trip-generator.js";
 import { calendarEntries } from "../db/schema.js";
 import { eq } from "drizzle-orm";
 import { HttpError, parseBody, sendError } from "../http.js";
@@ -24,7 +26,7 @@ function handle(res: Response, fn: () => unknown) {
 
 const orgQuery = z.object({ type: z.enum(["school", "company"]), q: z.string().max(80).default("") });
 
-export function onboardingRouter(db: Db) {
+export function onboardingRouter({ db, sqlite }: DbHandle) {
   const router = Router();
   router.use(requireRole("parent", "adult"));
 
@@ -76,7 +78,18 @@ export function onboardingRouter(db: Db) {
   });
 
   router.get("/quote", (req, res) => handle(res, () => quoteFromDraft(db, req.auth!.user)));
-  router.post("/confirm", (req, res) => handle(res, () => confirmOnboarding(db, req.auth!.user, req.body)));
+  router.post("/confirm", (req, res) =>
+    handle(res, () => {
+      const result = confirmOnboarding(db, req.auth!.user, req.body);
+      // Create the first trips now, so the rider sees them on Today without waiting for the nightly run.
+      try {
+        generateTrips({ db, sqlite }, { from: addDays(todayIst(), 1), days: GENERATION_WINDOW_DAYS, subscriptionIds: [result.subscriptionId], actorUserId: null });
+      } catch (e) {
+        console.error("[onboarding] first trip generation failed; the nightly job will create them", e);
+      }
+      return result;
+    }),
+  );
 
   router.post("/waitlist", (req, res) => {
     const body = parseBody(waitlistSchema, req.body, res);

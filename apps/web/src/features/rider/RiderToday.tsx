@@ -1,26 +1,14 @@
+import { useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
-import { PRICING_CONFIG, type PreviewDay } from "@rasta/shared";
+import { PRICING_CONFIG, addDays, type TodayRiderView, type TodayResponse } from "@rasta/shared";
 import { useApi } from "../../api";
 import { useAuth } from "../../auth";
 import { DemoBadge } from "../../components/DemoBadge";
-import { Preview } from "../onboarding/steps/ScheduleFields";
 import type { OnboardingInfo } from "../onboarding/types";
-import { longDate, rupees, to12 } from "../onboarding/ui";
-
-interface TodayRider {
-  riderId: string;
-  name: string;
-  kind: "child" | "adult";
-  subscription: {
-    id: string; plan: string; state: string; mode: string; vehicleClass: string; outbound: string; return: string | null;
-    startDate: string; endDate: string | null; monthlyPricePaise: number; scheduleSource: "fixed" | "hr_roster"; from: string; to: string;
-  };
-  preview: PreviewDay[];
-}
-interface TodayResponse {
-  today: string;
-  riders: TodayRider[];
-}
+import { longDate, rupees, shortDate, to12, weekdayShort } from "../onboarding/ui";
+import { ScheduleCalendar } from "./Calendar";
+import { STATE_ICON, directionLabel, stateChipClass } from "./labels";
+import { TripRow } from "./TripRow";
 
 /** /rider sends new riders to onboarding and returning riders to Today. */
 export function RiderIndex() {
@@ -34,8 +22,11 @@ export function RiderToday() {
   const { user } = useAuth();
   const location = useLocation();
   const welcome = (location.state as { welcome?: boolean } | null)?.welcome === true;
-  const { data, error, loading } = useApi<TodayResponse>("/api/rider/today");
+  // Bumped after a skip so the trip lists and the calendar both re-read the server.
+  const [version, setVersion] = useState(0);
+  const { data, error, loading } = useApi<TodayResponse>("/api/rider/today", version);
   const first = user?.name.split(" ")[0] ?? "";
+  const changed = () => setVersion((v) => v + 1);
 
   if (loading && !data) return <p className="rider-main" role="status">Loading your commute…</p>;
   if (error) return <p className="rider-main" role="alert">✖ {error.message}</p>;
@@ -54,55 +45,78 @@ export function RiderToday() {
             <p>We'll prepare your next trip and show the assigned driver when it's confirmed. <DemoBadge>Demo payment recorded</DemoBadge></p>
           </section>
         )}
-        {data.riders.map((r) => (
-          <RiderCard key={r.subscription.id} r={r} />
-        ))}
+        {data.riders.map((r) => <RiderSection key={r.subscription.id} r={r} today={data.today} onChanged={changed} />)}
+        <ScheduleCalendar today={data.today} refreshKey={version} onChanged={changed} />
         <Link to="/rider/onboarding" className="btn alt">Add another commute</Link>
       </main>
     </>
   );
 }
 
-function RiderCard({ r }: { r: TodayRider }) {
-  const next = r.preview.find((d) => d.trips.length > 0);
+function when(date: string, today: string): string {
+  if (date === today) return "Today";
+  if (date === addDays(today, 1)) return "Tomorrow";
+  return `${weekdayShort(date)} ${shortDate(date)}`;
+}
+
+function RiderSection({ r, today, onChanged }: { r: TodayRiderView; today: string; onChanged: () => void }) {
   const sub = r.subscription;
-  const school = r.kind === "child";
-  const outLabel = school ? "To school" : "To work";
-  const retLabel = school ? "Home from school" : "Home from work";
-  const waitingForRoster = r.preview.every((d) => d.reason?.code === "awaiting_roster");
+  const next = r.next;
   return (
     <>
-      <section className="card hero">
+      <section className="card hero" aria-label={`Next trip for ${r.name}`}>
         <div className="row between">
           <div className="row">
-            <div className="avatar" style={{ width: 44, height: 44, borderRadius: "50%", background: "#fff", color: "var(--teal-d)", display: "grid", placeItems: "center", fontWeight: 700 }}>{r.name[0]}</div>
+            <div style={{ width: 44, height: 44, borderRadius: "50%", background: "#fff", color: "var(--teal-d)", display: "grid", placeItems: "center", fontWeight: 700, flex: "none" }}>{r.name[0]}</div>
             <div>
               <h2>{r.name}</h2>
-              <p>{outLabel}: {sub.to}</p>
+              <p>{directionLabel("outbound", r.kind)}: {sub.to}</p>
             </div>
           </div>
-          <span className="chip ok">✔ Plan active</span>
+          {next && <span className={stateChipClass(next.state)}>{STATE_ICON[next.state]} {next.stateLabel}</span>}
         </div>
         {next ? (
           <>
-            <p className="big">Next ride: {longDate(next.date).split(",")[0]} {longDate(next.date).split(",")[1]?.trim()}</p>
-            <p>{to12(next.trips[0]!.windowStart)} to {to12(next.trips[0]!.windowEnd)} pickup. Driver and vehicle appear here once your trip is confirmed.</p>
+            <p className="big">{when(next.pickupDate, today)}, {to12(next.windowStart)}</p>
+            <p>{directionLabel(next.direction, r.kind)}. Pickup between {to12(next.windowStart)} and {to12(next.windowEnd)}.</p>
+            <p>{next.state === "scheduled" ? "Your driver and vehicle appear here once the trip is confirmed." : next.stateLabel}</p>
           </>
         ) : (
           <>
-            <p className="big">{waitingForRoster ? "Waiting for your HR roster" : "No rides in the next 7 days"}</p>
-            <p>{r.preview[0]?.reason?.text}</p>
+            <p className="big">No upcoming rides</p>
+            <p>{r.noTripsToday ?? "Trips for the coming days are created each night."}</p>
           </>
         )}
       </section>
 
-      <Preview days={r.preview} outboundLabel={outLabel} returnLabel={retLabel} />
+      <section className="card" aria-label={`Today's trips for ${r.name}`}>
+        <h2>Today</h2>
+        {r.today.length === 0 ? (
+          <p>○ No trips today. {r.noTripsToday}</p>
+        ) : (
+          <div>
+            {r.today.map((t) => (
+              <TripRow key={t.id} direction={t.direction} riderKind={r.kind} windowStart={t.windowStart} windowEnd={t.windowEnd} note={t.dayOffset === 1 ? "Pickup is the next morning, after the shift" : null} trip={t} onSkipped={onChanged} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {r.upcoming.length > 0 && (
+        <section className="card" aria-label={`Coming up for ${r.name}`}>
+          <h2>Coming up</h2>
+          <div>
+            {r.upcoming.map((t) => (
+              <TripRow key={t.id} direction={t.direction} riderKind={r.kind} date={t.pickupDate} windowStart={t.windowStart} windowEnd={t.windowEnd} note={t.dayOffset === 1 ? "Pickup is the next morning, after the shift" : null} trip={t} onSkipped={onChanged} />
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="card">
-        <h2>Your plan</h2>
+        <h2>Plan for {r.name}</h2>
         <div className="row between"><small>Route</small><span style={{ textAlign: "right" }}>{sub.from} to {sub.to}</span></div>
         <div className="row between"><small>Ride</small><span>{sub.vehicleClass}, {sub.mode === "solo" ? "solo" : "shared"}</span></div>
-        <div className="row between"><small>Pickup windows</small><span>{sub.outbound.replace("-", " to ")}{sub.return ? `, ${sub.return.replace("-", " to ")}` : ""}</span></div>
         <div className="row between"><small>Monthly price (before tax)</small><span>{rupees(sub.monthlyPricePaise)} <DemoBadge>Demo</DemoBadge></span></div>
         <small>Skip at least {PRICING_CONFIG.skipCutoffHours} hours before pickup to earn a credit.</small>
       </section>

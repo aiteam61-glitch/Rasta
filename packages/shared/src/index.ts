@@ -7,3 +7,4 @@ export * from "./pricing.js";
 export * from "./pricing-config.js";
 export * from "./schedule.js";
 export * from "./onboarding.js";
+export * from "./rider.js";

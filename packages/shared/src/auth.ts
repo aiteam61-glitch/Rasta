@@ -4,8 +4,8 @@ import type { Role } from "./roles.js";
 /** Demo sign-in only: a fixed code, always shown with a Demo label. Never use for real authentication. */
 export const DEMO_OTP_CODE = "123456";
 
-/** Fixed demo "now" (09:00 IST on a Monday) so seeded data and planner output are repeatable. */
-export const DEMO_NOW_ISO = "2026-11-30T03:30:00.000Z";
+/** Fixed demo "now" (06:00 IST on a Monday, before the first pickup of the day) so seeded data and planner output are repeatable. */
+export const DEMO_NOW_ISO = "2026-11-30T00:30:00.000Z";
 
 /** Normalise to E.164 for India: accepts "90000 10001", "+91 90000-10001", "09000010001". */
 export function normalisePhone(input: string): string | null {

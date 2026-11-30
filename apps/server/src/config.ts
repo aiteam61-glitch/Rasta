@@ -10,5 +10,9 @@ export const config = {
   demoMode: (process.env.DEMO_MODE ?? "true") === "true",
   /** In demo mode the clock is pinned so seeded data and planner output are repeatable. */
   fixedClock: (process.env.FIXED_CLOCK ?? "true") === "true",
+  /** Nightly trip generation. TRIP_JOB=off disables it; the manual endpoint always works. */
+  tripJobEnabled: (process.env.TRIP_JOB ?? "on") !== "off",
+  /** Default 21:30 Asia/Kolkata, so tomorrow's trips exist before the night planner runs. */
+  tripJobCron: process.env.TRIP_JOB_CRON ?? "30 21 * * *",
   isProduction: process.env.NODE_ENV === "production",
 };

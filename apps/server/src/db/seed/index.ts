@@ -1,5 +1,5 @@
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
-import { PRICING_CONFIG } from "@rasta/shared";
+import { PRICING_CONFIG, creditPerTripPaise } from "@rasta/shared";
 import type { Db } from "../client.js";
 import * as s from "../schema.js";
 import {
@@ -186,6 +186,16 @@ export function seedDatabase(db: Db): void {
   }
   insertAll(db, s.subscriptions, subRows);
 
+  // Facts the trip generator must respect: a pause, an approved skip (with its credit) and a leave.
+  insertAll(db, s.subscriptionPauses, [{ id: "pause_diya", subscriptionId: "sub_diya", startDate: "2026-12-04", endDate: "2026-12-04", reason: "Family function", createdByUserId: "usr_parent_shetty", createdAt: "2026-11-28T10:00:00.000Z" }]);
+  insertAll(db, s.leaves, [{ id: "leave_karthik", riderId: "rdr_emp_1", startDate: "2026-12-04", endDate: "2026-12-04", reason: "Personal leave", status: "approved", createdAt: "2026-11-27T10:00:00.000Z" }]);
+  const kabir = CHILDREN.find((c) => c.key === "kabir")!;
+  insertAll(db, s.credits, [{
+    id: "cr_kabir_20261202", subscriptionId: "sub_kabir", tripId: null, reason: "Skipped before cut-off (2026-12-02 return trip)",
+    amountPaise: creditPerTripPaise(kabir.pricePaise, 5, 2, PRICING_CONFIG.weeksPerMonth), actorUserId: "usr_parent_menon", reversalOf: null, createdAt: "2026-11-29T12:00:00.000Z",
+  }]);
+  insertAll(db, s.skips, [{ id: "skip_kabir_20261202", subscriptionId: "sub_kabir", serviceDate: "2026-12-02", direction: "return", tripId: null, creditId: "cr_kabir_20261202", status: "approved", actorUserId: "usr_parent_menon", createdAt: "2026-11-29T12:00:00.000Z" }]);
+
   seedHistory(db, riderHome, rosterRows);
 }
 
@@ -209,7 +219,11 @@ interface TripDraft {
   isChild: boolean;
   userIds: string[]; // who is notified
   childKey?: string;
+  /** The date the pickup actually happens (used for event times). */
   date: string;
+  /** The date the trip belongs to: for a night shift, the date the shift starts. */
+  serviceDate: string;
+  dayOffset: 0 | 1;
   dir: "outbound" | "return";
   ws: string;
   we: string;
@@ -229,7 +243,7 @@ function seedHistory(db: Db, riderHome: Map<string, PlaceSeed>, rosterRows: Inse
         const w = dir === "outbound" ? c.outbound : c.ret;
         drafts.push({
           id: `trip_${c.key}_${date}_${dir === "outbound" ? "o" : "r"}`, subId: `sub_${c.key}`, riderId: `rdr_${c.key}`, isChild: true, childKey: c.key,
-          userIds: [familyByKey.get(c.family)!.parentUserId], date, dir, ws: w[0], we: w[1], group: c.group,
+          userIds: [familyByKey.get(c.family)!.parentUserId], date, serviceDate: date, dayOffset: 0, dir, ws: w[0], we: w[1], group: c.group,
           skipped: c.key === SKIPPED_DEMO.child && date === SKIPPED_DEMO.date && dir === SKIPPED_DEMO.direction,
         });
       }
@@ -247,8 +261,8 @@ function seedHistory(db: Db, riderHome: Map<string, PlaceSeed>, rosterRows: Inse
     for (const leg of legs) {
       if (leg.date < HISTORY_RANGE.start || leg.date > HISTORY_RANGE.end) continue;
       drafts.push({
-        id: `trip_emp_${e.n}_${leg.date}_${leg.dir === "outbound" ? "o" : "r"}`, subId: `sub_emp_${e.n}`, riderId: row.riderId, isChild: false,
-        userIds: [`usr_emp_${e.n}`], date: leg.date, dir: leg.dir, ws: leg.w[0], we: leg.w[1], group: e.group, skipped: false,
+        id: `trip_emp_${e.n}_${row.date}_${leg.dir === "outbound" ? "o" : "r"}`, subId: `sub_emp_${e.n}`, riderId: row.riderId, isChild: false,
+        userIds: [`usr_emp_${e.n}`], date: leg.date, serviceDate: row.date, dayOffset: leg.date === row.date ? 0 : 1, dir: leg.dir, ws: leg.w[0], we: leg.w[1], group: e.group, skipped: false,
       });
     }
   }
@@ -256,7 +270,7 @@ function seedHistory(db: Db, riderHome: Map<string, PlaceSeed>, rosterRows: Inse
   // Group active trips into route plans.
   const groups = new Map<string, TripDraft[]>();
   for (const d of drafts.filter((x) => !x.skipped)) {
-    const key = `${d.date}|${d.dir}|${d.group}`;
+    const key = `${d.serviceDate}|${d.dir}|${d.group}`;
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(d);
   }
 
@@ -273,13 +287,13 @@ function seedHistory(db: Db, riderHome: Map<string, PlaceSeed>, rosterRows: Inse
     const members = groups.get(key)!;
     const first = members[0]!;
     const driver = DRIVERS[GROUPS[first.group]!.driver - 1]!;
-    const planId = `rp_${first.date}_${first.dir === "outbound" ? "o" : "r"}_${first.group}`;
+    const planId = `rp_${first.serviceDate}_${first.dir === "outbound" ? "o" : "r"}_${first.group}`;
     const destination = members[0]!.isChild ? SCHOOL_PLACE : COMPANY_PLACE;
     const n = members.length;
     const outbound = first.dir === "outbound";
 
     planRows.push({
-      id: planId, serviceDate: first.date, direction: first.dir, driverId: `drv_${driver.n}`, vehicleId: `veh_${driver.n}`, status: "completed",
+      id: planId, serviceDate: first.serviceDate, direction: first.dir, driverId: `drv_${driver.n}`, vehicleId: `veh_${driver.n}`, status: "completed",
       explanation: `Seeded history (Demo): ${driver.name} is the regular driver for this group (rider continuity); ${driver.vehicle.type} with ${driver.vehicle.capacity} seats for ${n} rider(s).`,
       createdAt: at(addDays(first.date, -1), "20:00"),
     });
@@ -333,7 +347,7 @@ function seedHistory(db: Db, riderHome: Map<string, PlaceSeed>, rosterRows: Inse
       const droppedId = mk("dropped", at(m.date, m.ws, dropped), driverUser, dropPlace,
         !outbound && m.isChild ? { handover: { verified: true, guardianId: guardianOf(m.childKey!), demo: true } } : { demo: true });
 
-      tripRows.push({ id: m.id, subscriptionId: m.subId, riderId: m.riderId, serviceDate: m.date, direction: m.dir, windowStart: m.ws, windowEnd: m.we, state: "completed", routePlanId: planId, createdAt: at(addDays(m.date, -7), "00:00") });
+      tripRows.push({ id: m.id, subscriptionId: m.subId, riderId: m.riderId, serviceDate: m.serviceDate, dayOffset: m.dayOffset, direction: m.dir, windowStart: m.ws, windowEnd: m.we, state: "completed", routePlanId: planId, createdAt: at(addDays(m.date, -7), "00:00") });
 
       // Notifications only for the most recent school day, to keep the demo inbox readable.
       if (m.date === "2026-11-27") {
@@ -366,7 +380,7 @@ function seedHistory(db: Db, riderHome: Map<string, PlaceSeed>, rosterRows: Inse
 
   // The skipped trip and its credit
   const skipped = drafts.find((d) => d.skipped)!;
-  tripRows.push({ id: skipped.id, subscriptionId: skipped.subId, riderId: skipped.riderId, serviceDate: skipped.date, direction: skipped.dir, windowStart: skipped.ws, windowEnd: skipped.we, state: "skipped", routePlanId: null, createdAt: at(addDays(skipped.date, -7), "00:00") });
+  tripRows.push({ id: skipped.id, subscriptionId: skipped.subId, riderId: skipped.riderId, serviceDate: skipped.serviceDate, dayOffset: skipped.dayOffset, direction: skipped.dir, windowStart: skipped.ws, windowEnd: skipped.we, state: "skipped", routePlanId: null, createdAt: at(addDays(skipped.date, -7), "00:00") });
 
   insertAll(db, s.routePlans, planRows);
   insertAll(db, s.trips, tripRows);
@@ -376,7 +390,7 @@ function seedHistory(db: Db, riderHome: Map<string, PlaceSeed>, rosterRows: Inse
   insertAll(db, s.notifications, noteRows);
 
   const myra = CHILDREN.find((c) => c.key === SKIPPED_DEMO.child)!;
-  const creditAmount = Math.round(myra.pricePaise / 22);
+  const creditAmount = creditPerTripPaise(myra.pricePaise, 5, 2, PRICING_CONFIG.weeksPerMonth);
   insertAll(db, s.credits, [{
     id: "cr_myra_20261126", subscriptionId: `sub_${myra.key}`, tripId: skipped.id, reason: "Skipped before cut-off (demo policy: 1 trip credit)",
     amountPaise: creditAmount, actorUserId: familyByKey.get(myra.family)!.parentUserId, reversalOf: null, createdAt: at("2026-11-25", "18:00"),

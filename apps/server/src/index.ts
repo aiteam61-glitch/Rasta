@@ -3,6 +3,7 @@ import { createApp } from "./app.js";
 import { config } from "./config.js";
 import { openDatabase, runMigrations } from "./db/client.js";
 import { resetAndSeed } from "./db/reset.js";
+import { startNightlyJob } from "./jobs/nightly.js";
 import { attachSocket } from "./socket.js";
 
 const handle = openDatabase();
@@ -18,6 +19,9 @@ if (config.demoMode && userCount === 0) {
 const app = createApp(handle);
 const httpServer = createServer(app);
 attachSocket(httpServer);
+
+const nightlyJob = startNightlyJob(handle);
+httpServer.on("close", () => nightlyJob?.stop());
 
 httpServer.listen(config.port, () => {
   console.log(`[server] listening on http://localhost:${config.port} (demo mode: ${config.demoMode})`);

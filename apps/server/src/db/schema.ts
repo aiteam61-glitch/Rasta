@@ -380,6 +380,8 @@ export const trips = sqliteTable(
     direction: text("direction", { enum: ["outbound", "return"] }).notNull(),
     windowStart: text("window_start").notNull(),
     windowEnd: text("window_end").notNull(),
+    /** Days after service_date on which the pickup window happens. 1 for the morning return of a night shift, which still belongs to the shift's start date. */
+    dayOffset: integer("day_offset").notNull().default(0),
     state: text("state", {
       enum: [
         "scheduled", "assigned", "reassigned", "en_route", "at_pickup", "boarded", "in_transit",
@@ -423,7 +425,7 @@ export const tripEvents = sqliteTable(
       .notNull()
       .references(() => trips.id),
     type: text("type", {
-      enum: ["assigned", "en_route", "arrived_pickup", "boarded", "no_show", "in_transit", "arrived_destination", "dropped", "cancelled", "reassigned", "deviation", "sos"],
+      enum: ["scheduled", "skipped", "assigned", "en_route", "arrived_pickup", "boarded", "no_show", "in_transit", "arrived_destination", "dropped", "cancelled", "reassigned", "deviation", "sos"],
     }).notNull(),
     actorUserId: text("actor_user_id").references(() => users.id),
     idempotencyKey: text("idempotency_key").notNull(),
@@ -564,4 +566,82 @@ export const safetyContacts = sqliteTable(
     createdAt: text("created_at").notNull(),
   },
   (t) => [index("safety_contacts_rider_idx").on(t.riderId)],
+);
+
+// ---- Schedule rules: exclusions, pauses, leave, skips ---------------------------------------------------------
+
+/** Why a service date has no trip (or no trip in one direction). Rewritten each time trips are generated for that date. */
+export const scheduleExclusions = sqliteTable(
+  "schedule_exclusions",
+  {
+    id: text("id").primaryKey(),
+    subscriptionId: text("subscription_id")
+      .notNull()
+      .references(() => subscriptions.id),
+    serviceDate: text("service_date").notNull(),
+    /** outbound, return, or both for a fully excluded date. */
+    direction: text("direction", { enum: ["outbound", "return", "both"] }).notNull(),
+    code: text("code", {
+      enum: ["before_start", "after_end", "paused", "holiday", "closure", "leave", "not_travel_day", "weekly_off", "awaiting_roster", "skipped"],
+    }).notNull(),
+    reason: text("reason").notNull(),
+    generatedAt: text("generated_at").notNull(),
+  },
+  (t) => [uniqueIndex("schedule_exclusions_uq").on(t.subscriptionId, t.serviceDate, t.direction), index("schedule_exclusions_date_idx").on(t.serviceDate)],
+);
+
+/** A pause stops trip generation for the dates it covers. A null end date means paused until resumed. */
+export const subscriptionPauses = sqliteTable(
+  "subscription_pauses",
+  {
+    id: text("id").primaryKey(),
+    subscriptionId: text("subscription_id")
+      .notNull()
+      .references(() => subscriptions.id),
+    startDate: text("start_date").notNull(),
+    endDate: text("end_date"),
+    reason: text("reason"),
+    createdByUserId: text("created_by_user_id").references(() => users.id),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("subscription_pauses_sub_idx").on(t.subscriptionId)],
+);
+
+/** Approved leave for a rider (inclusive dates). Applies to every plan type, including roster plans. */
+export const leaves = sqliteTable(
+  "leaves",
+  {
+    id: text("id").primaryKey(),
+    riderId: text("rider_id")
+      .notNull()
+      .references(() => riders.id),
+    startDate: text("start_date").notNull(),
+    endDate: text("end_date").notNull(),
+    reason: text("reason"),
+    status: text("status", { enum: ["approved", "pending", "rejected"] }).notNull().default("approved"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("leaves_rider_idx").on(t.riderId)],
+);
+
+/**
+ * A rider's skip of one trip, made before the cut-off. It exists independently of the trip row so that trips
+ * generated later still respect it. One skip per trip direction and date.
+ */
+export const skips = sqliteTable(
+  "skips",
+  {
+    id: text("id").primaryKey(),
+    subscriptionId: text("subscription_id")
+      .notNull()
+      .references(() => subscriptions.id),
+    serviceDate: text("service_date").notNull(),
+    direction: text("direction", { enum: ["outbound", "return", "both"] }).notNull(),
+    tripId: text("trip_id"),
+    creditId: text("credit_id"),
+    status: text("status", { enum: ["approved"] }).notNull().default("approved"),
+    actorUserId: text("actor_user_id").references(() => users.id),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("skips_uq").on(t.subscriptionId, t.serviceDate, t.direction)],
 );
