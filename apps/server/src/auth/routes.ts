@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Router } from "express";
 import { DEMO_OTP_CODE, demoLoginSchema, requestCodeSchema, verifyCodeSchema } from "@rasta/shared";
@@ -35,10 +36,19 @@ export function authRouter(db: Db) {
     const body = parseBody(verifyCodeSchema, req.body, res);
     if (!body) return;
     if (limited(body.phone, req.ip)) return void sendError(res, 429, "rate_limited", "Too many attempts. Wait a minute and try again.");
-    const user = db.select().from(users).where(eq(users.phone, body.phone)).get();
-    if (!user || !user.active || body.code !== DEMO_OTP_CODE) return void sendError(res, 401, "invalid_credentials", "That phone number or code is not right.");
+    if (body.code !== DEMO_OTP_CODE) return void sendError(res, 401, "invalid_credentials", "That phone number or code is not right.");
+    let user = db.select().from(users).where(eq(users.phone, body.phone)).get();
+    let isNew = false;
+    if (!user) {
+      // A new number with the right demo code becomes a new rider account; onboarding sets their name and role.
+      const created = { id: `usr_${randomUUID().slice(0, 8)}`, phone: body.phone, name: "New rider", role: "adult" as const, organisationId: null, active: true, createdAt: new Date().toISOString() };
+      db.insert(users).values(created).run();
+      user = created;
+      isNew = true;
+    }
+    if (!user.active) return void sendError(res, 401, "invalid_credentials", "That phone number or code is not right.");
     startSession(db, res, user.id, "demo_otp");
-    res.json({ user: { id: user.id, name: user.name, role: user.role, organisationId: user.organisationId } });
+    res.json({ user: { id: user.id, name: user.name, role: user.role, organisationId: user.organisationId }, isNew });
   });
 
   /** Demo role switcher: signs in as a seeded user without a code. */

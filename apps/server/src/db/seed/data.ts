@@ -87,6 +87,7 @@ export type ShiftKind = "day" | "evening" | "night";
 export interface EmployeeSeed {
   n: number;
   name: string;
+  age: number;
   shift: ShiftKind;
   /** ISO weekdays (1 = Monday) on which the employee is on a weekly off. */
   weeklyOff: number[];
@@ -106,13 +107,13 @@ export const SHIFT_TIMES: Record<ShiftKind, { start: string; end: string; outbou
 };
 
 export const EMPLOYEES: EmployeeSeed[] = [
-  { n: 1, name: "Karthik Bhat", shift: "day", weeklyOff: [6, 7], group: "g_day", mode: "pool", vehicleClass: "van", note: "Day shift, pooled", home: home("pl_home_e1", "22, Orchard Enclave Main", "orchard", 12.9478, 77.6248) },
-  { n: 2, name: "Neha Joshi", shift: "day", weeklyOff: [6, 7], group: "g_day", mode: "pool", vehicleClass: "van", note: "Day shift, pooled", home: home("pl_home_e2", "9, Temple Road", "temple", 12.9497, 77.6112) },
-  { n: 3, name: "Vikram Singh", shift: "evening", weeklyOff: [6, 7], group: "g_eve_e3", mode: "solo", vehicleClass: "auto", note: "Evening shift", home: home("pl_home_e3", "5, Lakeview Colony 1st Cross", "lakeview", 12.9357, 77.6055) },
-  { n: 4, name: "Pooja Reddy", shift: "night", weeklyOff: [6, 7], group: "g_night", mode: "pool", vehicleClass: "van", note: "Night shift, pooled", home: home("pl_home_e4", "27, Maple Heights Phase 2", "maple", 12.9424, 77.6185) },
-  { n: 5, name: "Sanjay Gupta", shift: "day", weeklyOff: [3, 7], group: "g_day", mode: "pool", vehicleClass: "van", note: "Day shift, weekly off Wednesday (works Saturday)", home: home("pl_home_e5", "40, Orchard Enclave Lane 3", "orchard", 12.9465, 77.6271) },
-  { n: 6, name: "Ananya Das", shift: "evening", weeklyOff: [6, 7], leave: ["2026-12-02", "2026-12-04"], group: "g_eve_e6", mode: "solo", vehicleClass: "auto", note: "Evening shift, approved leave 2-4 Dec", home: home("pl_home_e6", "14, Lake Road", "lakeview", 12.9349, 77.6047) },
-  { n: 7, name: "Faisal Khan", shift: "night", weeklyOff: [6, 7], group: "g_night", mode: "pool", vehicleClass: "van", note: "Night shift, pooled", home: home("pl_home_e7", "35, Maple Heights Phase 1", "maple", 12.9418, 77.6176) },
+  { n: 1, name: "Karthik Bhat", age: 34, shift: "day", weeklyOff: [6, 7], group: "g_day", mode: "pool", vehicleClass: "van", note: "Day shift, pooled", home: home("pl_home_e1", "22, Orchard Enclave Main", "orchard", 12.9478, 77.6248) },
+  { n: 2, name: "Neha Joshi", age: 29, shift: "day", weeklyOff: [6, 7], group: "g_day", mode: "pool", vehicleClass: "van", note: "Day shift, pooled", home: home("pl_home_e2", "9, Temple Road", "temple", 12.9497, 77.6112) },
+  { n: 3, name: "Vikram Singh", age: 41, shift: "evening", weeklyOff: [6, 7], group: "g_eve_e3", mode: "solo", vehicleClass: "auto", note: "Evening shift", home: home("pl_home_e3", "5, Lakeview Colony 1st Cross", "lakeview", 12.9357, 77.6055) },
+  { n: 4, name: "Pooja Reddy", age: 27, shift: "night", weeklyOff: [6, 7], group: "g_night", mode: "pool", vehicleClass: "van", note: "Night shift, pooled", home: home("pl_home_e4", "27, Maple Heights Phase 2", "maple", 12.9424, 77.6185) },
+  { n: 5, name: "Sanjay Gupta", age: 38, shift: "day", weeklyOff: [3, 7], group: "g_day", mode: "pool", vehicleClass: "van", note: "Day shift, weekly off Wednesday (works Saturday)", home: home("pl_home_e5", "40, Orchard Enclave Lane 3", "orchard", 12.9465, 77.6271) },
+  { n: 6, name: "Ananya Das", age: 31, shift: "evening", weeklyOff: [6, 7], leave: ["2026-12-02", "2026-12-04"], group: "g_eve_e6", mode: "solo", vehicleClass: "auto", note: "Evening shift, approved leave 2-4 Dec", home: home("pl_home_e6", "14, Lake Road", "lakeview", 12.9349, 77.6047) },
+  { n: 7, name: "Faisal Khan", age: 36, shift: "night", weeklyOff: [6, 7], group: "g_night", mode: "pool", vehicleClass: "van", note: "Night shift, pooled", home: home("pl_home_e7", "35, Maple Heights Phase 1", "maple", 12.9418, 77.6176) },
 ];
 
 // ---- Drivers and vehicles ---------------------------------------------------------------------------------
@@ -157,7 +158,7 @@ export const GROUPS: Record<string, { driver: number }> = {
 // ---- Calendars and dates ---------------------------------------------------------------------------------------
 
 export const SCHOOL_CALENDAR = [
-  { id: "cal_school_holiday", date: "2026-12-03", type: "holiday" as const, note: "School Foundation Day (holiday)", dismissalTime: null },
+  { id: "cal_school_holiday", date: "2026-12-03", type: "holiday" as const, note: "School Foundation Day", dismissalTime: null },
   { id: "cal_school_exam", date: "2026-12-07", type: "exam" as const, note: "Term exam day, early dismissal", dismissalTime: "12:00" },
   { id: "cal_school_half", date: "2026-12-10", type: "half_day" as const, note: "Staff training, half day", dismissalTime: "12:30" },
 ];
@@ -168,3 +169,40 @@ export const ROSTER_RANGE = { start: "2026-11-01", end: "2026-12-31" };
 export const HISTORY_RANGE = { start: "2026-11-24", end: "2026-11-29" };
 export const SUBSCRIPTION_START = "2026-11-01";
 export const SKIPPED_DEMO = { child: "myra", date: "2026-11-26", direction: "return" as const };
+
+// ---- Extra schools, employer and searchable addresses (for onboarding search and the service-area check) ---------
+
+export const EXTRA_ORGS = [
+  { id: "org_school_greenfield", type: "school" as const, name: "Greenfield Public School (fictional)", joinCode: null, place: { id: "pl_school_greenfield", label: "Greenfield Public School (fictional)", kind: "school" as const, address: "Main Gate, Greenfield Road", locality: "maple" as Locality, lat: 12.9438, lng: 77.6208 } },
+  { id: "org_school_lakeside", type: "school" as const, name: "Lakeside Academy (fictional)", joinCode: null, place: { id: "pl_school_lakeside", label: "Lakeside Academy (fictional)", kind: "school" as const, address: "Lake Road Campus", locality: "lakeview" as Locality, lat: 12.9371, lng: 77.6094 } },
+  { id: "org_company_northwind", type: "company" as const, name: "Northwind Logistics (fictional)", joinCode: "NORTH26", place: { id: "pl_company_northwind", label: "Northwind Logistics (fictional)", kind: "workplace" as const, address: "Depot Road Office", locality: "orchard" as Locality, lat: 12.9528, lng: 77.6215 } },
+];
+/** HR join code for the seeded Brightwave company. Demo placeholder, shown with a Demo label in the UI. */
+export const BRIGHTWAVE_JOIN_CODE = "BRIGHT26";
+
+export interface SearchablePlaceSeed {
+  id: string;
+  label: string;
+  address: string;
+  locality: string;
+  lat: number;
+  lng: number;
+}
+export const SEARCHABLE_PLACES: SearchablePlaceSeed[] = [
+  { id: "sp_lakeview_park", label: "Lakeview Park main gate", address: "Lakeview Park, Lake Road", locality: "Lakeview Colony", lat: 12.9356, lng: 77.6048 },
+  { id: "sp_lakeview_4th", label: "Lakeview Colony 4th Cross", address: "4th Cross, Lakeview Colony (sample address)", locality: "Lakeview Colony", lat: 12.9366, lng: 77.6074 },
+  { id: "sp_lake_road_stop", label: "Lake Road bus stop", address: "Lake Road, Lakeview Colony", locality: "Lakeview Colony", lat: 12.9347, lng: 77.6038 },
+  { id: "sp_maple_hall", label: "Maple Heights community hall", address: "Phase 1, Maple Heights", locality: "Maple Heights", lat: 12.9422, lng: 77.6182 },
+  { id: "sp_maple_phase2", label: "Maple Heights Phase 2 gate", address: "Phase 2 entrance, Maple Heights", locality: "Maple Heights", lat: 12.9436, lng: 77.6209 },
+  { id: "sp_maple_blockb", label: "Maple Heights Phase 1, Block B", address: "Block B, Phase 1, Maple Heights (sample address)", locality: "Maple Heights", lat: 12.9418, lng: 77.6168 },
+  { id: "sp_temple_stop", label: "Temple Road bus stop", address: "Temple Road", locality: "Temple Road", lat: 12.9498, lng: 77.6107 },
+  { id: "sp_temple_banyan", label: "Old Temple Road, near the banyan tree", address: "Old Temple Road", locality: "Temple Road", lat: 12.9511, lng: 77.6088 },
+  { id: "sp_temple_ext", label: "Temple Road Extension, 2nd lane", address: "2nd lane, Temple Road Extension (sample address)", locality: "Temple Road", lat: 12.9503, lng: 77.6119 },
+  { id: "sp_orchard_gate", label: "Orchard Enclave main gate", address: "Main Road, Orchard Enclave", locality: "Orchard Enclave", lat: 12.9472, lng: 77.6253 },
+  { id: "sp_orchard_lane5", label: "Orchard Enclave Lane 5", address: "Lane 5, Orchard Enclave (sample address)", locality: "Orchard Enclave", lat: 12.9461, lng: 77.6268 },
+  { id: "sp_orchard_park_gate", label: "Orchard Business Park south gate", address: "South gate, Orchard Business Park", locality: "Orchard Enclave", lat: 12.9556, lng: 77.6284 },
+  // Outside the pilot service area: these send the user to the waitlist.
+  { id: "sp_out_hillcrest", label: "Hillcrest Layout main road", address: "Hillcrest Layout (outside the pilot area)", locality: "Hillcrest Layout", lat: 12.978, lng: 77.63 },
+  { id: "sp_out_northfield", label: "Northfield Apartments", address: "Northfield (outside the pilot area)", locality: "Northfield", lat: 12.99, lng: 77.605 },
+  { id: "sp_out_riverside", label: "Riverside Colony", address: "Riverside Colony (outside the pilot area)", locality: "Riverside Colony", lat: 12.91, lng: 77.66 },
+];

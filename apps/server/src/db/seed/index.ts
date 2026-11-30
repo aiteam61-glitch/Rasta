@@ -1,8 +1,9 @@
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
+import { PRICING_CONFIG } from "@rasta/shared";
 import type { Db } from "../client.js";
 import * as s from "../schema.js";
 import {
-  CHILDREN, COMPANY_CALENDAR, COMPANY_PLACE, DEPOT_PLACE, DRIVERS, EMPLOYEES, FAMILIES, GROUPS, HISTORY_RANGE, IDS,
+  BRIGHTWAVE_JOIN_CODE, CHILDREN, COMPANY_CALENDAR, EXTRA_ORGS, SEARCHABLE_PLACES, COMPANY_PLACE, DEPOT_PLACE, DRIVERS, EMPLOYEES, FAMILIES, GROUPS, HISTORY_RANGE, IDS,
   ROSTER_RANGE, SCHOOL_CALENDAR, SCHOOL_PLACE, SHIFT_TIMES, SKIPPED_DEMO, SUBSCRIPTION_START,
   type EmployeeSeed, type PlaceSeed,
 } from "./data.js";
@@ -46,12 +47,17 @@ export function seedDatabase(db: Db): void {
   const placeMap = new Map<string, PlaceSeed>();
   for (const p of [SCHOOL_PLACE, COMPANY_PLACE, DEPOT_PLACE, ...FAMILIES.map((f) => f.home), ...EMPLOYEES.map((e) => e.home), ...DRIVERS.map((d) => d.home)]) placeMap.set(p.id, p);
   const placeRows: Insert<typeof s.places>[] = [...placeMap.values()].map((p) => ({ id: p.id, label: p.label, kind: p.kind, address: p.address, locality: localityName(p), lat: p.lat, lng: p.lng }));
+  placeRows.push(
+    ...EXTRA_ORGS.map((o): Insert<typeof s.places> => ({ id: o.place.id, label: o.place.label, kind: o.place.kind, address: o.place.address, locality: localityName(o.place), lat: o.place.lat, lng: o.place.lng })),
+    ...SEARCHABLE_PLACES.map((p): Insert<typeof s.places> => ({ id: p.id, label: p.label, kind: "landmark", address: p.address, locality: p.locality, lat: p.lat, lng: p.lng, searchable: true })),
+  );
   insertAll(db, s.places, placeRows);
 
   // Organisations
   insertAll(db, s.organisations, [
     { id: IDS.school, type: "school", name: "Sunrise Public School (fictional)", placeId: SCHOOL_PLACE.id, createdAt: SEED_CREATED },
-    { id: IDS.company, type: "company", name: "Brightwave Technologies (fictional)", placeId: COMPANY_PLACE.id, createdAt: SEED_CREATED },
+    { id: IDS.company, type: "company", name: "Brightwave Technologies (fictional)", placeId: COMPANY_PLACE.id, joinCode: BRIGHTWAVE_JOIN_CODE, createdAt: SEED_CREATED },
+    ...EXTRA_ORGS.map((o): Insert<typeof s.organisations> => ({ id: o.id, type: o.type, name: o.name, placeId: o.place.id, joinCode: o.joinCode, createdAt: SEED_CREATED })),
   ]);
 
   // Users
@@ -71,11 +77,11 @@ export function seedDatabase(db: Db): void {
   const riderRows: Insert<typeof s.riders>[] = [];
   for (const c of CHILDREN) {
     const fam = familyByKey.get(c.family)!;
-    riderRows.push({ id: `rdr_${c.key}`, kind: "child", name: c.name, userId: null, organisationId: IDS.school, homePlaceId: fam.home.id, createdAt: SEED_CREATED });
+    riderRows.push({ id: `rdr_${c.key}`, kind: "child", name: c.name, age: c.grade + 5, userId: null, organisationId: IDS.school, homePlaceId: fam.home.id, createdAt: SEED_CREATED });
     riderHome.set(`rdr_${c.key}`, fam.home);
   }
   for (const e of EMPLOYEES) {
-    riderRows.push({ id: `rdr_emp_${e.n}`, kind: "adult", name: e.name, userId: `usr_emp_${e.n}`, organisationId: IDS.company, homePlaceId: e.home.id, createdAt: SEED_CREATED });
+    riderRows.push({ id: `rdr_emp_${e.n}`, kind: "adult", name: e.name, age: e.age, userId: `usr_emp_${e.n}`, organisationId: IDS.company, homePlaceId: e.home.id, createdAt: SEED_CREATED });
     riderHome.set(`rdr_emp_${e.n}`, e.home);
   }
   insertAll(db, s.riders, riderRows);
@@ -87,7 +93,7 @@ export function seedDatabase(db: Db): void {
     guardianRows.push({ id: `gd_${c.key}_1`, childRiderId: `rdr_${c.key}`, userId: fam.parentUserId, name: fam.parentName, phone: fam.parentPhone, relation: "Parent", isPrimary: true, authorisedHandover: true });
     if (fam.secondGuardian) {
       const g = fam.secondGuardian;
-      guardianRows.push({ id: `gd_${c.key}_2`, childRiderId: `rdr_${c.key}`, userId: null, name: g.name, phone: g.phone, relation: g.relation, isPrimary: false, authorisedHandover: g.authorisedHandover });
+      guardianRows.push({ id: `gd_${c.key}_2`, childRiderId: `rdr_${c.key}`, userId: null, name: g.name, phone: g.phone, relation: g.relation, isPrimary: false, priority: 2, authorisedHandover: g.authorisedHandover });
     }
   }
   insertAll(db, s.guardians, guardianRows);
@@ -172,7 +178,7 @@ export function seedDatabase(db: Db): void {
     const t = SHIFT_TIMES[e.shift];
     subRows.push({
       id: `sub_emp_${e.n}`, riderId: `rdr_emp_${e.n}`, ownerUserId: `usr_emp_${e.n}`, plan: "corporate_roster", state: "active",
-      originPlaceId: e.home.id, destinationPlaceId: COMPANY_PLACE.id, serviceDays: "[]",
+      originPlaceId: e.home.id, destinationPlaceId: COMPANY_PLACE.id, serviceDays: "[]", shiftType: e.shift, scheduleSource: "hr_roster",
       outboundStart: t.outbound[0], outboundEnd: t.outbound[1], returnStart: t.ret[0], returnEnd: t.ret[1],
       vehicleClass: e.vehicleClass, mode: e.mode, poolId: e.mode === "pool" ? poolOfGroup[e.group]! : null,
       monthlyPricePaise: e.mode === "pool" ? 280000 : 420000, startDate: SUBSCRIPTION_START, endDate: null, createdAt: SEED_CREATED,
@@ -380,8 +386,8 @@ function seedHistory(db: Db, riderHome: Map<string, PlaceSeed>, rosterRows: Inse
   const invoiceRows: Insert<typeof s.invoices>[] = [];
   const subs = [...CHILDREN.map((c) => ({ id: `sub_${c.key}`, price: c.pricePaise })), ...EMPLOYEES.map((e) => ({ id: `sub_emp_${e.n}`, price: e.mode === "pool" ? 280000 : 420000 }))];
   for (const sub of subs) {
-    invoiceRows.push({ id: `inv_${sub.id}_2026_11`, subscriptionId: sub.id, periodStart: "2026-11-01", periodEnd: "2026-11-30", amountPaise: sub.price, creditsAppliedPaise: 0, status: "paid", simulated: true, paidAt: "2026-11-02T04:30:00.000Z" });
-    invoiceRows.push({ id: `inv_${sub.id}_2026_12`, subscriptionId: sub.id, periodStart: "2026-12-01", periodEnd: "2026-12-31", amountPaise: sub.price, creditsAppliedPaise: sub.id === `sub_${myra.key}` ? creditAmount : 0, status: "pending", simulated: true, paidAt: null });
+    invoiceRows.push({ id: `inv_${sub.id}_2026_11`, subscriptionId: sub.id, periodStart: "2026-11-01", periodEnd: "2026-11-30", amountPaise: sub.price, taxPaise: taxOf(sub.price), taxPercent: PRICING_CONFIG.taxPercent, creditsAppliedPaise: 0, status: "paid", simulated: true, paidAt: "2026-11-02T04:30:00.000Z" });
+    invoiceRows.push({ id: `inv_${sub.id}_2026_12`, subscriptionId: sub.id, periodStart: "2026-12-01", periodEnd: "2026-12-31", amountPaise: sub.price, taxPaise: taxOf(sub.price), taxPercent: PRICING_CONFIG.taxPercent, creditsAppliedPaise: sub.id === `sub_${myra.key}` ? creditAmount : 0, status: "pending", simulated: true, paidAt: null });
   }
   insertAll(db, s.invoices, invoiceRows);
 
@@ -400,4 +406,8 @@ function round6(n: number): number {
 function hhmm(iso: string): string {
   const d = new Date(Date.parse(iso) + 330 * MIN);
   return d.toISOString().slice(11, 16);
+}
+
+function taxOf(paise: number): number {
+  return Math.round((paise * PRICING_CONFIG.taxPercent) / 100);
 }

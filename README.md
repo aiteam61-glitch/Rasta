@@ -22,6 +22,7 @@ On first start in demo mode the server creates `apps/server/data/rasta.db`, appl
 | `npm run test` | Vitest (shared state machine, seed, auth, role enforcement, reset) |
 | `npm run seed` | Apply migrations, wipe application data, load the deterministic seed (keeps sign-ins) |
 | `npm run db:reset` | Delete the database file, migrate, seed: a completely fresh database |
+| `npm run db:migrate` | Apply pending migrations only (safe on a database that already has data) |
 | `npm run db:generate` | Generate a new Drizzle migration after editing `apps/server/src/db/schema.ts` |
 
 Reset from the UI or API: sign in as the operations admin and use **Reset demo data** on `/ops`, or `POST /api/ops/demo/reset` (ops role, demo mode only).
@@ -42,9 +43,16 @@ Reset from the UI or API: sign in as the operations admin and use **Reset demo d
 | `VITE_API_URL` | `http://localhost:4000` | web |
 
 ## Layout
-`apps/web` (React; `/login`, `/rider`, `/driver`, `/ops`), `apps/server` (Express + Socket.IO; `src/db` schema, migrations in `drizzle/`, seed; `src/auth`; `src/services`), `packages/shared` (roles, trip states, event types, auth schemas).
+`apps/web` (React; `/login`, `/rider` with `today` and `onboarding`, `/driver`, `/ops`), `apps/server` (Express + Socket.IO; `src/db` schema, migrations in `drizzle/`, seed; `src/auth`; `src/services`), `packages/shared` (roles, trip states, event types, auth schemas).
 
 ## Seeded scenario (all fictitious)
 Demo "today" is Monday 30 Nov 2026. One neighbourhood, four localities; one school (holiday 3 Dec, exam day 7 Dec, half day 10 Dec); one company with a Nov-Dec roster; 6 drivers (one with a licence that lapsed 29 Nov, one standby); 8 children (two sibling pairs, three pool-approved); 7 employees (day, evening, night, weekly off, leave); completed trips for 24-29 Nov. Trip generation and the planner come in later milestones.
 
-Status: foundation only. Schema, seed and demo sign-in are done; product flows are later milestones.
+## Rider onboarding
+Sign in with any new phone number and the fixed code to get a fresh account, or use **Add another commute** on `/rider/today`. The first screen asks "Who is this commute for?" and runs one of two 6-step paths:
+- **School:** about you and your child, home address, guardians and handover rule, schedule, service and price, consent and Demo payment.
+- **Work:** about you, home address, employer (list or HR code `BRIGHT26`, Demo), shift pattern, schedule and ride type with an optional safety contact, consent and Demo payment.
+
+Progress is saved on the server after every step, so a reload or a later sign-in resumes where you stopped. Addresses come from seeded places (no live geocoder); a pin outside the pilot ring (2.5 km around the seeded neighbourhood) sends the user to a waitlist. Prices come from `packages/shared/src/pricing-config.ts` (distance band, vehicle, mode, trips a month, and a placeholder tax percentage). Confirming creates the rider, guardians, home place, consents, subscription, a simulated invoice and payment, and opens `/rider/today`. Trip generation comes next, so no trips exist yet; Today shows the plan and a 7-day preview with a reason for every day without a trip.
+
+Status: onboarding is done. Trip generation, the planner and the driver and ops screens are later milestones.

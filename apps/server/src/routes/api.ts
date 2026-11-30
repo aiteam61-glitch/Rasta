@@ -8,6 +8,8 @@ import { resetAndSeed } from "../db/reset.js";
 import { tableCounts } from "../db/summary.js";
 import { sendError } from "../http.js";
 import { getDriverForUser, listRidersForUser } from "../services/access.js";
+import { todayForUser } from "../services/today.js";
+import { onboardingRouter } from "./onboarding.js";
 
 export function apiRouter(handle: DbHandle) {
   const { db, sqlite } = handle;
@@ -18,6 +20,10 @@ export function apiRouter(handle: DbHandle) {
     const user = req.auth!.user;
     res.json({ user, riders: listRidersForUser(db, user) });
   });
+  router.get("/rider/today", requireRole("parent", "adult"), (req, res) => {
+    res.json(todayForUser(db, req.auth!.user));
+  });
+  router.use("/onboarding", onboardingRouter(db));
 
   // Driver area: drivers only, only their own record.
   router.get("/driver/me", requireRole("driver"), (req, res) => {

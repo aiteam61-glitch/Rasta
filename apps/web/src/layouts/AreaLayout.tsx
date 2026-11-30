@@ -16,19 +16,22 @@ export function AreaLayout({ area, title }: { area: AppArea; title: string }) {
 
   const home = ROLE_HOME_AREA[user.role];
   const allowed = home === area;
+  const rider = area === "rider";
 
   return (
-    <div className="min-h-screen" data-area={area}>
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3">
-        <span className="text-lg font-semibold text-teal-800">Rasta · {title}</span>
+    <div className={rider ? "rider-shell" : "min-h-screen"} data-area={area}>
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2">
+        <span className="text-lg font-bold" style={{ color: "var(--teal-d)" }}>Rasta{rider ? "" : ` · ${title}`}</span>
         <div className="flex items-center gap-2 text-sm">
-          <span>
-            {user.name} <span className="text-slate-500">({ROLE_LABELS[user.role]})</span>
-          </span>
+          {!rider && (
+            <span>
+              {user.name} <span className="text-slate-500">({ROLE_LABELS[user.role]})</span>
+            </span>
+          )}
           <DemoBadge>Demo session</DemoBadge>
           <button
             type="button"
-            className="min-h-11 rounded px-3 text-teal-800 underline"
+            className="link-btn"
             onClick={async () => {
               await signOut();
               navigate("/login");
@@ -38,11 +41,11 @@ export function AreaLayout({ area, title }: { area: AppArea; title: string }) {
           </button>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl p-4">
+      <main className={rider ? "flex flex-1 flex-col" : "mx-auto max-w-5xl p-4"}>
         {allowed ? (
           <Outlet />
         ) : (
-          <section role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4">
+          <section role="alert" className="m-4 rounded-lg border border-red-300 bg-red-50 p-4">
             <h1 className="text-lg font-semibold">Not available for your role</h1>
             <p className="mt-1 text-slate-700">
               The {title.toLowerCase()} area needs a different role than {ROLE_LABELS[user.role]}.{" "}

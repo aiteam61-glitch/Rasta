@@ -13,13 +13,19 @@ const createdAt = () => text("created_at").notNull().default(sql`(strftime('%Y-%
 
 // ---- Identity, tenants, sessions ------------------------------------------------------------
 
-export const organisations = sqliteTable("organisations", {
-  id: text("id").primaryKey(),
-  type: text("type", { enum: ["school", "company"] }).notNull(),
-  name: text("name").notNull(),
-  placeId: text("place_id"),
-  createdAt: createdAt(),
-});
+export const organisations = sqliteTable(
+  "organisations",
+  {
+    id: text("id").primaryKey(),
+    type: text("type", { enum: ["school", "company"] }).notNull(),
+    name: text("name").notNull(),
+    placeId: text("place_id"),
+    /** Code an employer's HR gives to employees so they can find the company (demo placeholder). */
+    joinCode: text("join_code"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("organisations_join_code_uq").on(t.joinCode)],
+);
 
 export const users = sqliteTable(
   "users",
@@ -57,11 +63,17 @@ export const sessions = sqliteTable(
 export const places = sqliteTable("places", {
   id: text("id").primaryKey(),
   label: text("label").notNull(),
-  kind: text("kind", { enum: ["home", "school", "workplace", "depot", "stop"] }).notNull(),
+  kind: text("kind", { enum: ["home", "school", "workplace", "depot", "stop", "landmark"] }).notNull(),
   address: text("address").notNull(),
   locality: text("locality").notNull(),
   lat: real("lat").notNull(),
   lng: real("lng").notNull(),
+  /** "Blue gate, opposite the temple": helps the driver find the exact pickup point. */
+  gateNote: text("gate_note"),
+  /** Only public landmarks and sample addresses are searchable; private homes never are. */
+  searchable: integer("searchable", { mode: "boolean" }).notNull().default(false),
+  /** Set for places a rider saved during onboarding. */
+  ownerUserId: text("owner_user_id"),
 });
 
 // ---- Riders, children, guardians, consent -----------------------------------------------------
@@ -72,6 +84,7 @@ export const riders = sqliteTable(
     id: text("id").primaryKey(),
     kind: text("kind", { enum: ["child", "adult"] }).notNull(),
     name: text("name").notNull(),
+    age: integer("age"),
     /** Adult riders are their own user; children have no account in the MVP. */
     userId: text("user_id").references(() => users.id),
     organisationId: text("organisation_id").references(() => organisations.id), // school or employer
@@ -89,6 +102,9 @@ export const children = sqliteTable("children", {
     .notNull()
     .references(() => organisations.id),
   grade: integer("grade").notNull(),
+  section: text("section"),
+  /** How the child is handed over at home (Simple PRD section 7). */
+  handoverRule: text("handover_rule", { enum: ["code_required", "code_or_photo", "self_drop"] }).notNull().default("code_required"),
   /** Siblings share a family_key; used for sibling grouping and household access checks. */
   familyKey: text("family_key").notNull(),
 });
@@ -106,6 +122,8 @@ export const guardians = sqliteTable(
     phone: text("phone").notNull(),
     relation: text("relation").notNull(),
     isPrimary: integer("is_primary", { mode: "boolean" }).notNull().default(false),
+    /** Order in which guardians are called when nobody answers at the door (1 = first). */
+    priority: integer("priority").notNull().default(1),
     /** May complete the evening handover (demo verification flow). */
     authorisedHandover: integer("authorised_handover", { mode: "boolean" }).notNull().default(true),
   },
@@ -122,7 +140,7 @@ export const consents = sqliteTable(
     consentingUserId: text("consenting_user_id")
       .notNull()
       .references(() => users.id),
-    scope: text("scope", { enum: ["location_tracking", "pooling", "data_processing"] }).notNull(),
+    scope: text("scope", { enum: ["location_tracking", "pooling", "data_processing", "self_drop"] }).notNull(),
     version: text("version").notNull(),
     grantedAt: text("granted_at").notNull(),
     revokedAt: text("revoked_at"),
@@ -271,9 +289,13 @@ export const subscriptions = sqliteTable(
     /** Outbound (origin to destination) pickup window, "HH:MM". */
     outboundStart: text("outbound_start").notNull(),
     outboundEnd: text("outbound_end").notNull(),
-    /** Return pickup window at the destination, "HH:MM". */
-    returnStart: text("return_start").notNull(),
-    returnEnd: text("return_end").notNull(),
+    /** Return pickup window at the destination, "HH:MM". Null when the return trip is switched off. */
+    returnStart: text("return_start"),
+    returnEnd: text("return_end"),
+    /** Work plans: day, evening or night. Night shifts return on the morning after. */
+    shiftType: text("shift_type", { enum: ["day", "evening", "night"] }),
+    /** fixed: the rider's own weekdays. hr_roster: trips follow the employer's roster once it arrives. */
+    scheduleSource: text("schedule_source", { enum: ["fixed", "hr_roster"] }).notNull().default("fixed"),
     vehicleClass: text("vehicle_class", { enum: ["auto", "van", "car"] }).notNull(),
     mode: text("mode", { enum: ["solo", "pool"] }).notNull(),
     poolId: text("pool_id").references(() => pools.id),
@@ -294,7 +316,11 @@ export const invoices = sqliteTable(
       .references(() => subscriptions.id),
     periodStart: text("period_start").notNull(),
     periodEnd: text("period_end").notNull(),
+    /** Base amount before tax. */
     amountPaise: integer("amount_paise").notNull(),
+    /** Placeholder tax line (configurable percentage; real treatment needs a tax advisor). */
+    taxPaise: integer("tax_paise").notNull().default(0),
+    taxPercent: real("tax_percent").notNull().default(0),
     creditsAppliedPaise: integer("credits_applied_paise").notNull().default(0),
     status: text("status", { enum: ["preview", "pending", "paid", "failed", "refunded", "disputed"] }).notNull(),
     /** Always true in the prototype: payments are simulated and shown with a Demo label. */
@@ -463,4 +489,79 @@ export const auditLogs = sqliteTable(
     createdAt: text("created_at").notNull(),
   },
   (t) => [index("audit_entity_idx").on(t.entityType, t.entityId)],
+);
+
+// ---- Onboarding, waitlist, payments, safety contacts ------------------------------------------------------
+
+/** One in-progress (or finished) onboarding per user. Steps are saved as the user goes so they can resume. */
+export const onboardingDrafts = sqliteTable(
+  "onboarding_drafts",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    path: text("path", { enum: ["school", "work"] }).notNull(),
+    /** The step to resume at (1 to 6). */
+    step: integer("step").notNull().default(1),
+    status: text("status", { enum: ["in_progress", "completed", "waitlisted"] }).notNull().default("in_progress"),
+    /** JSON object keyed by step number. Each value passed that step's zod schema when saved. */
+    data: text("data").notNull().default("{}"),
+    /** JSON {subscriptionId, riderId} once confirmed, so a retried confirm returns the same result. */
+    result: text("result"),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [uniqueIndex("onboarding_drafts_user_uq").on(t.userId)],
+);
+
+export const waitlistEntries = sqliteTable(
+  "waitlist_entries",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    reason: text("reason", { enum: ["out_of_area", "school_not_listed", "employer_not_listed"] }).notNull(),
+    path: text("path", { enum: ["school", "work"] }).notNull(),
+    note: text("note"),
+    address: text("address"),
+    lat: real("lat"),
+    lng: real("lng"),
+    /** Requested plan details as saved so far (JSON), so ops can see demand. */
+    requested: text("requested"),
+    status: text("status", { enum: ["waiting", "offered", "accepted", "expired"] }).notNull().default("waiting"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("waitlist_user_idx").on(t.userId)],
+);
+
+/** Simulated payments only. idempotency_key makes a retried confirm safe. */
+export const payments = sqliteTable(
+  "payments",
+  {
+    id: text("id").primaryKey(),
+    invoiceId: text("invoice_id")
+      .notNull()
+      .references(() => invoices.id),
+    amountPaise: integer("amount_paise").notNull(),
+    status: text("status", { enum: ["pending", "successful", "failed"] }).notNull(),
+    simulated: integer("simulated", { mode: "boolean" }).notNull().default(true),
+    idempotencyKey: text("idempotency_key").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("payments_idem_uq").on(t.idempotencyKey)],
+);
+
+export const safetyContacts = sqliteTable(
+  "safety_contacts",
+  {
+    id: text("id").primaryKey(),
+    riderId: text("rider_id")
+      .notNull()
+      .references(() => riders.id),
+    name: text("name").notNull(),
+    phone: text("phone").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("safety_contacts_rider_idx").on(t.riderId)],
 );

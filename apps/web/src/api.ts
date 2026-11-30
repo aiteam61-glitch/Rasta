@@ -2,11 +2,17 @@ import { useCallback, useEffect, useState } from "react";
 
 export const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
 
+export interface ErrorDetail {
+  path: string;
+  message: string;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
     public code: string,
+    public details: ErrorDetail[] = [],
   ) {
     super(message);
   }
@@ -25,8 +31,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   } catch {
     throw new ApiError("Can't reach the server. Check that it is running and try again.", 0, "network");
   }
-  const json = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null;
-  if (!res.ok) throw new ApiError(json?.error?.message ?? `Request failed (${res.status})`, res.status, json?.error?.code ?? "error");
+  const json = (await res.json().catch(() => null)) as { error?: { code: string; message: string; details?: ErrorDetail[] } } | null;
+  if (!res.ok) throw new ApiError(json?.error?.message ?? `Request failed (${res.status})`, res.status, json?.error?.code ?? "error", json?.error?.details ?? []);
   return json as T;
 }
 

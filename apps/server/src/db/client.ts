@@ -21,6 +21,17 @@ export function openDatabase(file: string = config.databasePath): DbHandle {
   return { db: drizzle(sqlite, { schema }), sqlite };
 }
 
-export function runMigrations({ db }: DbHandle, migrationsFolder: string = config.migrationsFolder): void {
-  migrate(db, { migrationsFolder });
+/**
+ * SQLite cannot change a column's nullability in place, so generated migrations recreate the table (copy, drop, rename).
+ * That needs foreign keys off for the duration, set outside the migration's own transaction. They are verified afterwards.
+ */
+export function runMigrations({ db, sqlite }: DbHandle, migrationsFolder: string = config.migrationsFolder): void {
+  sqlite.pragma("foreign_keys = OFF");
+  try {
+    migrate(db, { migrationsFolder });
+    const violations = sqlite.pragma("foreign_key_check") as unknown[];
+    if (violations.length > 0) throw new Error(`Migration left ${violations.length} foreign key violation(s)`);
+  } finally {
+    sqlite.pragma("foreign_keys = ON");
+  }
 }

@@ -15,7 +15,8 @@
     "seed": "npm run seed -w @rasta/server",
     "test": "vitest run",
     "db:reset": "npm run db:reset -w @rasta/server",
-    "db:generate": "npm run db:generate -w @rasta/server"
+    "db:generate": "npm run db:generate -w @rasta/server",
+    "db:migrate": "npm run db:migrate -w @rasta/server"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

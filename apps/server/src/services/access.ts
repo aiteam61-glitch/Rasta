@@ -5,17 +5,15 @@ import { children, drivers, guardians, places, riders, subscriptions, vehicles }
 import { driverEligibility } from "./eligibility.js";
 
 /**
- * Relationship-scoped reads. A parent only ever gets children they are a guardian of; an adult only gets themselves.
- * Role checks happen in middleware; these functions enforce the relationship so a valid role is never enough on its own.
+ * Relationship-scoped reads. A rider account only ever gets riders it is linked to: children it is a guardian of,
+ * and its own adult rider profile. Role checks happen in middleware; this enforces the relationship so a valid role
+ * is never enough on its own.
  */
 export function riderIdsForUser(db: Db, user: SessionUser): string[] {
-  if (user.role === "parent") {
-    return db.select({ id: guardians.childRiderId }).from(guardians).where(eq(guardians.userId, user.id)).all().map((r) => r.id);
-  }
-  if (user.role === "adult") {
-    return db.select({ id: riders.id }).from(riders).where(eq(riders.userId, user.id)).all().map((r) => r.id);
-  }
-  return [];
+  if (user.role !== "parent" && user.role !== "adult") return [];
+  const guarded = db.select({ id: guardians.childRiderId }).from(guardians).where(eq(guardians.userId, user.id)).all().map((r) => r.id);
+  const own = db.select({ id: riders.id }).from(riders).where(eq(riders.userId, user.id)).all().map((r) => r.id);
+  return [...new Set([...guarded, ...own])];
 }
 
 export function canViewRider(db: Db, user: SessionUser, riderId: string): boolean {
@@ -38,7 +36,12 @@ export function listRidersForUser(db: Db, user: SessionUser) {
     ...r,
     subscriptions: subs
       .filter((s) => s.riderId === r.id)
-      .map((s) => ({ id: s.id, plan: s.plan, state: s.state, mode: s.mode, outbound: `${s.outboundStart}-${s.outboundEnd}`, return: `${s.returnStart}-${s.returnEnd}`, monthlyPricePaise: s.monthlyPricePaise })),
+      .map((s) => ({
+        id: s.id, plan: s.plan, state: s.state, mode: s.mode,
+        outbound: `${s.outboundStart}-${s.outboundEnd}`,
+        return: s.returnStart && s.returnEnd ? `${s.returnStart}-${s.returnEnd}` : null,
+        monthlyPricePaise: s.monthlyPricePaise,
+      })),
   }));
 }
 

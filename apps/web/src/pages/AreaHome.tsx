@@ -3,55 +3,14 @@ import type { AppArea, SessionUser } from "@rasta/shared";
 import { api, ApiError, useApi } from "../api";
 import { DemoBadge } from "../components/DemoBadge";
 
-export function AreaHome({ area }: { area: AppArea }) {
-  if (area === "rider") return <RiderHome />;
-  if (area === "driver") return <DriverHome />;
-  return <OpsHome />;
+export function AreaHome({ area }: { area: Exclude<AppArea, "rider"> }) {
+  return area === "driver" ? <DriverHome /> : <OpsHome />;
 }
 
 function Status({ loading, error }: { loading: boolean; error: ApiError | null }) {
   if (loading) return <p role="status" className="text-slate-600">Loading…</p>;
   if (error) return <p role="alert" className="text-red-700">✖ {error.message}</p>;
   return null;
-}
-
-const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN")}`;
-
-interface RiderMe {
-  riders: {
-    id: string;
-    name: string;
-    kind: "child" | "adult";
-    grade: number | null;
-    homeLocality: string | null;
-    subscriptions: { id: string; plan: string; state: string; mode: string; outbound: string; return: string; monthlyPricePaise: number }[];
-  }[];
-}
-
-function RiderHome() {
-  const { data, error, loading } = useApi<RiderMe>("/api/rider/me");
-  return (
-    <section>
-      <h1 className="text-2xl font-semibold">Your commutes</h1>
-      <p className="mt-1 text-sm text-slate-600">Live trip status, the assigned driver and alerts arrive in a later milestone. This is the persisted data your account can see.</p>
-      <div className="mt-4 space-y-3">
-        <Status loading={loading} error={error} />
-        {data?.riders.map((r) => (
-          <article key={r.id} className="rounded-lg border border-slate-200 bg-white p-4">
-            <h2 className="font-semibold">
-              {r.name} <span className="font-normal text-slate-500">{r.kind === "child" ? `· grade ${r.grade}` : "· you"} · {r.homeLocality}</span>
-            </h2>
-            {r.subscriptions.map((s) => (
-              <p key={s.id} className="mt-1 text-sm text-slate-700">
-                {s.plan.replace("_", " ")} · {s.mode} · pickup {s.outbound} and {s.return} · {s.state} · {rupees(s.monthlyPricePaise)}/month <DemoBadge>Demo price</DemoBadge>
-              </p>
-            ))}
-          </article>
-        ))}
-        {data && data.riders.length === 0 && <p>No riders linked to this account yet.</p>}
-      </div>
-    </section>
-  );
 }
 
 interface DriverMe {
