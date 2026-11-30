@@ -493,6 +493,14 @@ export const notifications = sqliteTable(
   (t) => [uniqueIndex("notifications_dedupe_uq").on(t.dedupeKey), index("notifications_user_idx").on(t.userId, t.createdAt)],
 );
 
+/** Operations-editable configuration, one JSON document per key ("billing", "economics"). Absent means the built-in defaults apply. */
+export const appSettings = sqliteTable("app_settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  updatedByUserId: text("updated_by_user_id").references(() => users.id),
+});
+
 // ---- Child handover (PRD 6.1, SAF-02) ------------------------------------------------------------------------------------------
 
 /** One handover per child per home drop-off. A guardian handover must be verified before the trip can be completed (unless the child's rule is self-drop). */

@@ -209,3 +209,10 @@ export const SEARCHABLE_PLACES: SearchablePlaceSeed[] = [
   { id: "sp_out_northfield", label: "Northfield Apartments", address: "Northfield (outside the pilot area)", locality: "Northfield", lat: 12.99, lng: 77.605 },
   { id: "sp_out_riverside", label: "Riverside Colony", address: "Riverside Colony (outside the pilot area)", locality: "Riverside Colony", lat: 12.91, lng: 77.66 },
 ];
+
+/** Families just outside the pilot area who asked for a school route (demand edge case). Fictitious. */
+export const WAITLIST_SEED = [
+  { name: "Meera Joshi", address: "5, Park View Road, Greenfield Layout", lat: 12.9768, lng: 77.6195, note: "Grade 3, needs a morning and afternoon ride" },
+  { name: "Rohit Menon", address: "12, Greenfield 2nd Cross, Greenfield Layout", lat: 12.9771, lng: 77.6201, note: "Grade 5, would pool" },
+  { name: "Anita Desai", address: "9, Greenfield Main Road, Greenfield Layout", lat: 12.9765, lng: 77.6198, note: "Grade 1" },
+];

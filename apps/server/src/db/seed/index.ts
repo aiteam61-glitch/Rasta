@@ -1,10 +1,10 @@
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
-import { PRICING_CONFIG, creditPerTripPaise } from "@rasta/shared";
+import { PRICING_CONFIG, creditPerTripPaise, invoiceTotals } from "@rasta/shared";
 import type { Db } from "../client.js";
 import { hashSecret, initialsAvatar } from "../../modules/handover/secrets.js";
 import * as s from "../schema.js";
 import {
-  BRIGHTWAVE_JOIN_CODE, CHILDREN, COMPANY_CALENDAR, EXTRA_ORGS, SEARCHABLE_PLACES, COMPANY_PLACE, DEPOT_PLACE, DRIVERS, EMPLOYEES, FAMILIES, GROUPS, HISTORY_RANGE, IDS,
+  BRIGHTWAVE_JOIN_CODE, CHILDREN, WAITLIST_SEED, COMPANY_CALENDAR, EXTRA_ORGS, SEARCHABLE_PLACES, COMPANY_PLACE, DEPOT_PLACE, DRIVERS, EMPLOYEES, FAMILIES, GROUPS, HISTORY_RANGE, IDS,
   ROSTER_RANGE, SCHOOL_CALENDAR, SCHOOL_PLACE, SHIFT_TIMES, SKIPPED_DEMO, SUBSCRIPTION_START,
   type EmployeeSeed, type PlaceSeed,
 } from "./data.js";
@@ -393,6 +393,7 @@ function seedHistory(db: Db, riderHome: Map<string, PlaceSeed>, rosterRows: Inse
 
   const myra = CHILDREN.find((c) => c.key === SKIPPED_DEMO.child)!;
   const creditAmount = creditPerTripPaise(myra.pricePaise, 5, 2, PRICING_CONFIG.weeksPerMonth);
+  const kabirCredit = creditPerTripPaise(CHILDREN.find((c) => c.key === "kabir")!.pricePaise, 5, 2, PRICING_CONFIG.weeksPerMonth);
   insertAll(db, s.credits, [{
     id: "cr_myra_20261126", subscriptionId: `sub_${myra.key}`, tripId: skipped.id, reason: "Skipped before cut-off (demo policy: 1 trip credit)",
     amountPaise: creditAmount, actorUserId: familyByKey.get(myra.family)!.parentUserId, reversalOf: null, createdAt: at("2026-11-25", "18:00"),
@@ -403,9 +404,20 @@ function seedHistory(db: Db, riderHome: Map<string, PlaceSeed>, rosterRows: Inse
   const subs = [...CHILDREN.map((c) => ({ id: `sub_${c.key}`, price: c.pricePaise })), ...EMPLOYEES.map((e) => ({ id: `sub_emp_${e.n}`, price: e.mode === "pool" ? 280000 : 420000 }))];
   for (const sub of subs) {
     invoiceRows.push({ id: `inv_${sub.id}_2026_11`, subscriptionId: sub.id, periodStart: "2026-11-01", periodEnd: "2026-11-30", amountPaise: sub.price, taxPaise: taxOf(sub.price), taxPercent: PRICING_CONFIG.taxPercent, creditsAppliedPaise: 0, status: "paid", simulated: true, paidAt: "2026-11-02T04:30:00.000Z" });
-    invoiceRows.push({ id: `inv_${sub.id}_2026_12`, subscriptionId: sub.id, periodStart: "2026-12-01", periodEnd: "2026-12-31", amountPaise: sub.price, taxPaise: taxOf(sub.price), taxPercent: PRICING_CONFIG.taxPercent, creditsAppliedPaise: sub.id === `sub_${myra.key}` ? creditAmount : 0, status: "pending", simulated: true, paidAt: null });
+    // December: the credits a plan has earned come off the price, and tax is worked out on what is left.
+    const credit = sub.id === `sub_${myra.key}` ? creditAmount : sub.id === "sub_kabir" ? kabirCredit : 0;
+    const dec = invoiceTotals(sub.price, credit, PRICING_CONFIG.taxPercent);
+    invoiceRows.push({ id: `inv_${sub.id}_2026_12`, subscriptionId: sub.id, periodStart: "2026-12-01", periodEnd: "2026-12-31", amountPaise: sub.price, taxPaise: dec.taxPaise, taxPercent: PRICING_CONFIG.taxPercent, creditsAppliedPaise: dec.creditsPaise, status: "pending", simulated: true, paidAt: null });
   }
   insertAll(db, s.invoices, invoiceRows);
+
+  // Demand edge case (PRD seed data): families just outside the pilot area who asked for a school route, sitting just below what a route needs to open.
+  const waitUsers = WAITLIST_SEED.map((w, i): Insert<typeof s.users> => ({ id: `usr_wait_${i + 1}`, phone: `+91900004000${i + 1}`, name: w.name, role: "parent", organisationId: null, createdAt: SEED_CREATED }));
+  insertAll(db, s.users, waitUsers);
+  insertAll(db, s.waitlistEntries, WAITLIST_SEED.map((w, i): Insert<typeof s.waitlistEntries> => ({
+    id: `wl_seed_${i + 1}`, userId: `usr_wait_${i + 1}`, reason: "out_of_area", path: "school", note: w.note, address: w.address, lat: w.lat, lng: w.lng,
+    requested: JSON.stringify({ seeded: true }), status: "waiting", createdAt: `2026-11-${String(10 + i * 3).padStart(2, "0")}T06:00:00.000Z`,
+  })));
 
   // Audit trail for seeded facts
   const audit: Insert<typeof s.auditLogs>[] = [

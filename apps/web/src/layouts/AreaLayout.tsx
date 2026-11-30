@@ -54,7 +54,7 @@ export function AreaLayout({ area, title }: { area: AppArea; title: string }) {
       </header>
       {area === "ops" && allowed && (
         <nav aria-label="Operations" className="flex gap-1 border-b border-slate-200 bg-white px-4">
-          {[["/ops", "Overview", true], ["/ops/live", "Live", false], ["/ops/planner", "Planner", false]].map(([to, text, end]) => (
+          {[["/ops", "Overview", true], ["/ops/live", "Live", false], ["/ops/economics", "Economics", false], ["/ops/planner", "Planner", false]].map(([to, text, end]) => (
             <NavLink key={String(to)} to={String(to)} end={Boolean(end)} className={({ isActive }) => `inline-flex min-h-11 items-center px-3 font-medium ${isActive ? "border-b-4 border-teal-700 text-teal-900" : "text-slate-600"}`}>
               {String(text)}
             </NavLink>

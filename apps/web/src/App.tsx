@@ -7,6 +7,8 @@ import { Onboarding } from "./features/onboarding/Onboarding";
 import { RiderIndex, RiderToday } from "./features/rider/RiderToday";
 import { PlannerPage } from "./features/ops/PlannerPage";
 import { LivePage } from "./features/ops/LivePage";
+import { EconomicsPage } from "./features/ops/EconomicsPage";
+import { BillingPage } from "./features/billing/BillingPage";
 import { TripPage } from "./features/trip/TripPage";
 import { AlertsPage } from "./features/notifications/AlertsPage";
 import { ChildrenPage } from "./features/handover/ChildrenPage";
@@ -25,6 +27,7 @@ export function App() {
         <Route path="trip/:id" element={<TripPage />} />
         <Route path="alerts" element={<AlertsPage />} />
         <Route path="children" element={<ChildrenPage />} />
+        <Route path="billing" element={<BillingPage />} />
         <Route path="children/:riderId/guardians/:guardianId/card" element={<ReceiverCardPage />} />
       </Route>
       <Route path="/driver" element={<AreaLayout area="driver" title="Driver" />}>
@@ -33,6 +36,7 @@ export function App() {
       <Route path="/ops" element={<AreaLayout area="ops" title="Operations" />}>
         <Route index element={<OpsHome />} />
         <Route path="live" element={<LivePage />} />
+        <Route path="economics" element={<EconomicsPage />} />
         <Route path="planner" element={<PlannerPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/login" replace />} />

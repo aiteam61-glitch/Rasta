@@ -20,6 +20,7 @@ import type { LiveBus } from "../modules/tracking/live-bus.js";
 import { driverActionSchema } from "@rasta/shared";
 import { onboardingRouter } from "./onboarding.js";
 import { handoverRouter } from "./handover.js";
+import { billingRouter } from "./billing.js";
 import { announceIncident, closeIncident, openIncident, opsLive, recoverAfterCancellation, runRecovery, simulateCancellation } from "../modules/dispatch/service.js";
 import { closeIncidentSchema, openIncidentSchema, recoverIncidentSchema, simulateCancellationSchema } from "@rasta/shared";
 import { requireAuth } from "../auth/middleware.js";
@@ -73,6 +74,7 @@ export function apiRouter(handle: DbHandle, bus: LiveBus) {
   });
   router.use("/onboarding", onboardingRouter(handle));
   router.use(handoverRouter(handle, bus));
+  router.use(billingRouter(handle));
 
   // Notifications: every signed-in user reads and clears only their own.
   router.get("/notifications", requireAuth, (req, res) => {

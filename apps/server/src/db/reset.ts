@@ -5,7 +5,7 @@ import { seedDatabase } from "./seed/index.js";
 
 /** Tables wiped on reset. `sessions` is deliberately kept: seeded user ids are stable, so existing sign-ins stay valid. */
 const WIPE_ORDER = [
-  "sms_messages", "handover_attempts", "handover_tasks", "handover_codes", "handovers", "driver_positions", "location_pings", "trip_events", "planner_runs", "skips", "schedule_exclusions", "subscription_pauses", "leaves", "notifications", "credits", "payments", "invoices", "route_stops", "trips", "route_plans",
+  "app_settings", "sms_messages", "handover_attempts", "handover_tasks", "handover_codes", "handovers", "driver_positions", "location_pings", "trip_events", "planner_runs", "skips", "schedule_exclusions", "subscription_pauses", "leaves", "notifications", "credits", "payments", "invoices", "route_stops", "trips", "route_plans",
   "pool_approvals", "subscriptions", "pools", "consents", "guardians", "children", "safety_contacts", "rosters", "calendar_entries",
   "documents", "drivers", "vehicles", "riders", "audit_logs", "incidents", "onboarding_drafts", "waitlist_entries", "users", "organisations", "places",
 ] as const;

@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import type { DemoUser } from "@rasta/shared";
 import type { Db } from "../db/client.js";
-import { children, guardians, riders, rosters, users, drivers, vehicles } from "../db/schema.js";
+import { children, guardians, riders, rosters, users, drivers, vehicles, waitlistEntries } from "../db/schema.js";
 import { driverEligibility } from "./eligibility.js";
 
 const WEEKDAY = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -22,7 +22,8 @@ export function listDemoUsers(db: Db): DemoUser[] {
         .innerJoin(children, eq(children.riderId, riders.id))
         .where(eq(guardians.userId, u.id))
         .all();
-      note = `Parent of ${kids.map((k) => `${k.name} (grade ${k.grade})`).join(", ")}`;
+      const waiting = db.select({ id: waitlistEntries.id }).from(waitlistEntries).where(eq(waitlistEntries.userId, u.id)).get();
+      note = kids.length > 0 ? `Parent of ${kids.map((k) => `${k.name} (grade ${k.grade})`).join(", ")}` : waiting ? "On the waitlist: asked for a route outside the pilot area" : "Parent with no children yet";
     } else if (u.role === "adult") {
       const rows = db.select({ shift: rosters.shift, date: rosters.date, note: rosters.note }).from(riders).innerJoin(rosters, eq(rosters.riderId, riders.id)).where(eq(riders.userId, u.id)).all();
       const shift = rows.find((r) => ["day", "evening", "night"].includes(r.shift))?.shift ?? "unknown";

@@ -71,3 +71,19 @@ Choices made where the PRD is silent or leaves room. Each is something to confir
 - **Only guardians with a phone get call tasks and SMS.** Others are reachable only by receiver card.
 - **The simulator waits at a home drop-off.** It is a driver client and cannot read a family's SMS, so `--auto` stops there and leaves the handover to a person in the driver app.
 - **Outbound school drop-offs have no guardian handover.** The requirement covers home drop-offs.
+
+## Billing and economics
+- **The price config stays one typed object; only the tax line is editable.** Bands, multipliers and the cut-off remain in code (`PRICING_CONFIG`) and are shown read-only. Operations can change the tax rate and label, saved in `app_settings` with an audit entry. Quotes during onboarding still use the built-in rate; invoices use the edited one.
+- **Issued invoices keep their tax rate.** An unpaid invoice's credits are refreshed when it is shown or paid (so a new skip is reflected and the charge matches the screen), but its base price and tax rate are fixed at issue. A paid invoice is frozen.
+- **Credits apply first in, first out.** A credit counts from the date of the skipped trip (or when it was recorded). It goes to the first invoice not yet paid and issued, carrying forward if that invoice is already paid. Credits are capped at the price, with the remainder carried over, and tax is worked out on the net price.
+- **Invoices are the full monthly price.** No proration for a plan that starts or ends mid-month, and pauses do not reduce the invoice. Simplification for the demo.
+- **Three simulated payment states, chosen by the demo control.** The payer picks what the "provider" answers. A pending payment is settled by a separate provider answer; the same answer twice is harmless and a contradicting one is refused. A frontend message is never treated as proof of payment. Refunds and disputes exist as invoice states but have no flow yet.
+- **A credit is a ledger row, never an edited balance.** Nothing is overwritten.
+- **Invoice generation is an operations action, not a job.** Seeded data has November (paid) and December (pending) invoices; "Generate invoices" creates later months. A nightly or monthly schedule is a later step.
+- **Economics is per route per date, extrapolated to a month.** Today's riders are assumed to ride every service day; runs per month = days per week x 4.33. A rider's price is split evenly across their two directions.
+- **Break-even riders uses the route's average revenue per rider** (the actual plan mix, as the PRD asks). The opening threshold is the riders needed to reach the required margin. Costs that grow with revenue (fees, expected credits, standby) are percentages; the rest are fixed per route.
+- **The defaults are tuned so the seeded schedule has routes in every state.** They are fictional, labelled Illustrative everywhere, and the form refuses combinations (revenue-linked costs plus margin of 100% or more) that no route could ever meet.
+- **Waitlist areas are grouped by about one square kilometre and by school or work path.** Only people still "waiting" count; those with no location are left out. The new route is assumed to use the chosen vehicle (a van by default), to be pooled, and to run both ways. The threshold ignores whether a driver exists: opening a route still needs operations to approve it with confirmed supply.
+- **Waitlist order is by request time, oldest first,** and is shown. No one is promised a seat or a date, and the screen says so.
+- **The seeded waitlist adds three parent accounts** (fictitious) to the demo role switcher, noted as waitlisted.
+- **Malformed request bodies now return 400**, not 500 (found while testing the assumptions form).

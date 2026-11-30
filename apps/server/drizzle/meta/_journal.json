@@ -57,6 +57,13 @@
       "when": 1796029814650,
       "tag": "0007_child_handover",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796032219390,
+      "tag": "0008_app_settings",
+      "breakpoints": true
     }
   ]
 }

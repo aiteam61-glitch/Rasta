@@ -96,6 +96,7 @@ function RiderSection({ r, today, onChanged }: { r: TodayRiderView; today: strin
         )}
       </section>
 
+      <Link className="btn alt" to="/rider/billing">🧾 Invoice and credits</Link>
       {r.kind === "child" && <Link className="btn alt" to="/rider/children">👪 Guardians, ID card and handover</Link>}
 
       <section className="card" aria-label={`Today's trips for ${r.name}`}>

@@ -26,6 +26,11 @@ export function createApp(handle: DbHandle, bus: LiveBus = createLiveBus()) {
 
   app.use((_req, res) => sendError(res, 404, "not_found", "Not found."));
   const onError: ErrorRequestHandler = (err, _req, res, _next) => {
+    // A request the client got wrong (malformed JSON, a body that is too large) is the client's error, not ours.
+    const status = (err as { status?: number; expose?: boolean } | null)?.status;
+    if (typeof status === "number" && status >= 400 && status < 500 && (err as { expose?: boolean }).expose) {
+      return void sendError(res, status, status === 413 ? "payload_too_large" : "bad_request", status === 413 ? "That request is too large." : "That request could not be read. Check it is valid JSON.");
+    }
     console.error("[server] unhandled error", err);
     sendError(res, 500, "internal_error", "Something went wrong on our side. Please try again.");
   };

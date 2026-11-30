@@ -122,7 +122,8 @@ describe("demo sign-in", () => {
 
   it("lists seeded users for the role switcher", async () => {
     const r = await client()("GET", "/auth/demo-users");
-    expect(r.json.users).toHaveLength(22);
+    expect(r.json.users).toHaveLength(25); // includes three waitlisted parents (the demand edge case)
+    expect(r.json.users.find((u: { name: string }) => u.name === "Meera Joshi").note).toMatch(/waitlist/);
     const night = r.json.users.find((u: { name: string }) => u.name === "Pooja Reddy");
     expect(night.note).toMatch(/Night shift/);
   });
