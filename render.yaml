@@ -1,0 +1,27 @@
+# Render blueprint: deploys the whole demo (API, live updates and web app) as ONE web service on one address.
+# In Render: New + > Blueprint > pick this repository > Apply. See "Deploy the demo" in README.md.
+services:
+  - type: web
+    name: rasta-demo
+    runtime: node
+    plan: free
+    # devDependencies are needed to build (TypeScript, Vite, tsup), even though NODE_ENV is "production".
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start -w @rasta/server
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      # Turns on the secure session cookie (the site is served over HTTPS).
+      - key: NODE_ENV
+        value: production
+      # This is a demo with fictitious data: demo sign-in, the role switcher and the Demo SMS panel stay on.
+      - key: DEMO_MODE
+        value: "true"
+      # Pins "today" to 30 Nov 2026 so the seeded scenario always makes sense.
+      - key: FIXED_CLOCK
+        value: "true"
+      # Signs ID-card QR codes. Render makes a random value; nothing in the repository holds it.
+      - key: QR_SECRET
+        generateValue: true

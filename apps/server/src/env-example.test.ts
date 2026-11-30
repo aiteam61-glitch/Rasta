@@ -17,8 +17,8 @@ describe(".env.example", () => {
 
   it("lists every variable the server, the simulator and the web app read", () => {
     expect(used.size).toBeGreaterThanOrEqual(10);
-    // VITEST is set by the test runner itself, not a setting.
-    for (const name of [...used].filter((n) => n !== "VITEST")) expect(documented.has(name), `${name} is missing from .env.example`).toBe(true);
+    // VITEST is set by the test runner, and PROD/DEV/MODE are Vite built-ins: none of them is a setting.
+    for (const name of [...used].filter((n) => !["VITEST", "PROD", "DEV", "MODE", "BASE_URL", "SSR"].includes(n!))) expect(documented.has(name), `${name} is missing from .env.example`).toBe(true);
   });
 
   it("gives each variable a comment", () => {

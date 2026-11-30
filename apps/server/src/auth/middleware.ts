@@ -40,6 +40,14 @@ export function requireRole(...roles: Role[]): RequestHandler {
 export function checkOrigin(req: Request, res: Response, next: NextFunction) {
   const unsafe = !["GET", "HEAD", "OPTIONS"].includes(req.method);
   const origin = req.headers.origin;
-  if (unsafe && origin && origin !== config.webOrigin) return void sendError(res, 403, "bad_origin", "Request origin is not allowed.");
+  // Allowed: the configured web origin, or the address this server is itself being reached at (when it serves the web app, as in a deployment).
+  const sameHost = (() => {
+    try {
+      return !!origin && new URL(origin).host === req.headers.host;
+    } catch {
+      return false;
+    }
+  })();
+  if (unsafe && origin && origin !== config.webOrigin && !sameHost) return void sendError(res, 403, "bad_origin", "Request origin is not allowed.");
   next();
 }

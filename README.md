@@ -30,6 +30,17 @@ cp .env.example .env            # PowerShell: Copy-Item .env.example .env
 
 **Troubleshooting.** *Port already in use:* set `PORT` (and `WEB_ORIGIN` / `VITE_API_URL` if you moved the web app). *`better-sqlite3` fails to install:* use an LTS Node version, or install your platform's C++ build tools. *Sign-in works but data looks empty:* run `npm run db:reset`.
 
+## Deploy the demo
+The whole product (web app, API, live updates) runs as **one Node service on one address**: in production the server also serves the built web app, so there is nothing to wire together and sign-in cookies just work. `render.yaml` describes it for [Render](https://render.com), which has a free plan.
+
+1. Sign in to Render with GitHub and click **New + > Blueprint**.
+2. Pick the `aiteam61-glitch/Rasta` repository and click **Apply**. Render reads `render.yaml`, builds (`npm ci --include=dev && npm run build`) and starts the service (`npm run start -w @rasta/server`). The first build takes about 5 minutes.
+3. Open the address Render shows (like `https://rasta-demo.onrender.com`). You land on the login screen: pick anyone in the role switcher.
+
+What to know about the free plan: the service **sleeps after about 15 minutes without visitors** (the next visit takes up to a minute to wake it), and its disk is **wiped on every restart or redeploy**. That is fine here: the demo database rebuilds itself from the seed on first start, and "today" is pinned to 30 Nov 2026 so the story always makes sense. The seeded data is fictitious, demo sign-in and the Demo SMS panel at `/demo/sms` are deliberately switched on, and anyone with the link can use the role switcher, including the operations role. Do not put real people's data in a demo deployment. Set `DEMO_MODE=false` to switch the shortcuts off (then there is no way to sign in, because real phone sign-in is not built).
+
+Run the production build on your own machine: `npm run build`, then `npm run start -w @rasta/server` and open <http://localhost:4000>.
+
 ## Scripts (repo root)
 | Script | What it does |
 |---|---|

@@ -8,7 +8,7 @@ let socket: Socket | null = null;
  * a parent hears about their own children's trips, a driver about their own route, operations about everything.
  */
 export function getSocket(): Socket {
-  if (!socket) socket = io(API_URL, { withCredentials: true, transports: ["websocket", "polling"] });
+  if (!socket) socket = io(API_URL || window.location.origin, { withCredentials: true, transports: ["websocket", "polling"] });
   return socket;
 }
 

@@ -22,6 +22,8 @@ export const config = {
   port: Number(process.env.PORT ?? 4000),
   webOrigin: process.env.WEB_ORIGIN ?? "http://localhost:5173",
   databasePath: process.env.DATABASE_PATH ?? path.resolve(process.cwd(), "data/rasta.db"),
+  /** The built web app (apps/web/dist). When it exists the server serves it, so one address hosts the whole product. */
+  webDist: process.env.WEB_DIST ?? path.resolve(process.cwd(), "../web/dist"),
   migrationsFolder: process.env.MIGRATIONS_FOLDER ?? path.resolve(process.cwd(), "drizzle"),
   /** Demo mode enables demo sign-in, the role switcher and the reset endpoint. Defaults on for the prototype. */
   demoMode: (process.env.DEMO_MODE ?? "true") === "true",

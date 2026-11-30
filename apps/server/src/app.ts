@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import cors from "cors";
 import express, { type ErrorRequestHandler } from "express";
 import { authRouter } from "./auth/routes.js";
@@ -23,6 +25,17 @@ export function createApp(handle: DbHandle, bus: LiveBus = createLiveBus()) {
 
   app.use("/auth", authRouter(handle.db));
   app.use("/api", apiRouter(handle, bus));
+
+  // The web app, when it has been built: static files, and index.html for any other page so client-side routes (/rider/today) work on reload.
+  // API, auth, health and socket paths are never answered with a page, so a wrong API URL still gets a JSON 404.
+  const indexHtml = path.join(config.webDist, "index.html");
+  if (existsSync(indexHtml)) {
+    app.use(express.static(config.webDist, { index: false, maxAge: "1h", setHeaders: (res, file) => { if (/[\\/]assets[\\/]/.test(file)) res.setHeader("Cache-Control", "public, max-age=31536000, immutable"); } }));
+    app.get(/^(?!\/(api|auth|socket\.io|health)(\/|$)).*/, (_req, res) => {
+      res.setHeader("Cache-Control", "no-cache");
+      res.sendFile(indexHtml);
+    });
+  }
 
   app.use((_req, res) => sendError(res, 404, "not_found", "Not found."));
   const onError: ErrorRequestHandler = (err, _req, res, _next) => {

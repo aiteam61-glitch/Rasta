@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
-export const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
+// In a production build the server also serves the web app, so the API is on the same address. In development it is on port 4000.
+export const API_URL: string = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? "" : "http://localhost:4000");
 
 export interface ErrorDetail {
   path: string;
