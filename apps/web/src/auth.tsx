@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { SessionUser } from "@rasta/shared";
 import { api, ApiError } from "./api";
+import { closeSocket } from "./socket";
 
 interface AuthState {
   user: SessionUser | null;
@@ -30,6 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     await api("/auth/logout", { method: "POST" }).catch(() => undefined);
+    closeSocket();
     setUser(null);
   }, []);
 

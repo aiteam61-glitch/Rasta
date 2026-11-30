@@ -368,6 +368,8 @@ export const routePlans = sqliteTable(
     /** When the route starts (driver leaves for the first stop) and ends, ISO UTC. Used to keep a driver off overlapping routes. */
     startsAt: text("starts_at"),
     endsAt: text("ends_at"),
+    /** Cached route geometry: JSON [{lat,lng}] from the driver's home through every stop. The simulator drives along it (Demo: straight segments, no routing service). */
+    waypoints: text("waypoints"),
     createdAt: text("created_at").notNull(),
   },
   (t) => [index("route_plans_date_idx").on(t.serviceDate), index("route_plans_driver_idx").on(t.driverId)],
@@ -432,7 +434,7 @@ export const tripEvents = sqliteTable(
       .notNull()
       .references(() => trips.id),
     type: text("type", {
-      enum: ["scheduled", "skipped", "assigned", "en_route", "arrived_pickup", "boarded", "no_show", "in_transit", "arrived_destination", "dropped", "cancelled", "reassigned", "deviation", "sos"],
+      enum: ["scheduled", "skipped", "assigned", "en_route", "arrived_pickup", "boarded", "no_show", "in_transit", "arrived_destination", "dropped", "cancelled", "reassigned", "exception", "deviation", "sos"],
     }).notNull(),
     actorUserId: text("actor_user_id").references(() => users.id),
     idempotencyKey: text("idempotency_key").notNull(),
@@ -676,3 +678,30 @@ export const plannerRuns = sqliteTable(
   },
   (t) => [index("planner_runs_date_idx").on(t.serviceDate)],
 );
+
+// ---- Live tracking ---------------------------------------------------------------------------------------------------
+
+/**
+ * The latest known position of a driver, kept only while a route is active (location is collected only during active trips).
+ * The row is deleted when the route ends. History goes to location_pings.
+ */
+export const driverPositions = sqliteTable("driver_positions", {
+  driverId: text("driver_id")
+    .primaryKey()
+    .references(() => drivers.id),
+  routePlanId: text("route_plan_id")
+    .notNull()
+    .references(() => routePlans.id),
+  lat: real("lat").notNull(),
+  lng: real("lng").notNull(),
+  accuracy: real("accuracy"),
+  speedKmph: real("speed_kmph"),
+  heading: real("heading"),
+  /** When the device took the reading. */
+  recordedAt: text("recorded_at").notNull(),
+  /** When the server received it. Staleness is measured from this. */
+  receivedAt: text("received_at").notNull(),
+  source: text("source", { enum: ["device", "simulator"] }).notNull(),
+  /** Set once a "location is stale" notice has been sent, so it is sent once per outage. */
+  staleNotified: integer("stale_notified", { mode: "boolean" }).notNull().default(false),
+});

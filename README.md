@@ -19,6 +19,7 @@ On first start in demo mode the server creates `apps/server/data/rasta.db`, appl
 | `npm run build` | Build shared (typecheck), server (tsup), web (vite) |
 | `npm run typecheck` | `tsc --noEmit` in every workspace |
 | `npm run lint` | ESLint |
+| `npm run simulate` | Driver simulator: signs in as a driver and streams a location every 3 s along a route's cached waypoints. Options after `--`, e.g. `npm run simulate -- --auto`. |
 | `npm run test` | Vitest (shared state machine, seed, auth, role enforcement, reset) |
 | `npm run seed` | Apply migrations, wipe application data, load the deterministic seed (keeps sign-ins) |
 | `npm run db:reset` | Delete the database file, migrate, seed: a completely fresh database |
@@ -76,4 +77,19 @@ Rules (one shared function in `packages/shared/src/schedule.ts`, used by generat
 
 Re-running only looks at trips still `scheduled`, so committed assignments are never overwritten, and drivers on earlier routes for that date stay busy. The pure planner lives in `apps/server/src/modules/planner`; `service.ts` there is the only part that touches the database. Riders see the driver and vehicle (a Demo record) on `/rider/today` once their trip is assigned.
 
-Status: onboarding, trip generation and the planner are done. The driver app, live tracking, dispatch recovery and the rest of the ops console are later milestones.
+## Driver app, trip state machine and live tracking
+**State machine.** Every trip change goes through `apps/server/src/modules/trips/state-machine.ts`, which maps a driver action to the next state and the event to record, and double-checks it against the PRD section 9 table. Each change is saved as an immutable `trip_events` row with the actor, a real timestamp and the location (what the app sent, else the last position heard within 60 s). Every driver write carries an **idempotency key**: the same key never records an action twice, a replay returns the first result, a key reused for a different action is refused, and keys are scoped to the driver.
+
+**`/driver`** (mobile-first, high contrast, dark mode, buttons 56 px or taller): today's route with the next-stop card pinned on top, one big action (**Start route**, **Arrived**, **Mark <name> boarded**, **Dropped**), a no-show action (with a confirm), and **Can't do this trip** with reasons. Riders are shown by first name only. "Can't do this trip" withdraws the assignment (`assigned` → `reassigned`) or sends started trips to `exception`; it is refused while riders are in transit. Riders are told "we're arranging an update", never that a replacement exists, until dispatch recovery (a later milestone) finds one. A route can be started on the day it runs; one route at a time per driver. `in_transit` follows automatically once the last pickup is resolved. Hand-over by guardian code is not enforced yet.
+
+**Live location.** The driver client sends `driver:location` over Socket.IO (the app can share the device's GPS; the simulator sends simulated positions). The server checks the message shape, that the sender is a driver with a route under way (location is accepted **only while a route is active** and the latest position is deleted when it ends), that the reading is recent, and that it is not an impossible jump (over 120 km/h from the last one). It stores the latest position (`driver_positions`) plus a ping history, and within **100 m** of the next stop asks the driver to confirm arrival; GPS alone never changes a trip's state. A position not heard from for **20 s** is **stale**: riders and ops are told once, and the rider's screen shows "Location last updated at…" instead of a live marker.
+
+**Who hears what.** Sockets need the signed-in session. A parent or guardian joins one room per linked child, a driver their own room, ops the `ops` room. A rider's message names only that rider's own trip, even on a shared vehicle. Positions are Demo data when simulated and labelled so.
+
+**Simulator.** `npm run simulate` signs in as a seeded driver (default `usr_drv_1`), finds the route under way, and drives its cached waypoints at 3 s intervals, holding at each stop until the driver has finished there. By default start the route in `/driver` and press the buttons yourself; `--auto` also starts the route and presses Arrived, Boarded and Dropped through the driver API. It only calls the driver API and socket: it never writes to a rider screen. Waypoints are straight segments through the stops (Demo: no routing service).
+
+Demo walkthrough: reset, `/ops/planner` → run the planner for today's date, sign in as a driver (e.g. Ramesh Kumar) → **Start route**, `npm run simulate`, press **Arrived** when the prompt appears; sign in as the parent (Sunita Rao) to see the live line.
+
+Decisions behind these choices are in `docs/DECISIONS.md`.
+
+Status: onboarding, trip generation, the planner, the driver app, the trip state machine and live tracking are done. Dispatch recovery after a driver cancels, the rider's live map and the rest of the ops console are later milestones.

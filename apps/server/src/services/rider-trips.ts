@@ -38,7 +38,7 @@ function skipEligibility(trip: TripRow, at: Date): SkipEligibility {
 type Assignments = Map<string, NonNullable<TripView["assignment"]>>;
 
 /** The driver and vehicle behind each route plan, for trips the planner has assigned. */
-function assignmentsFor(db: Db, planIds: (string | null)[]): Assignments {
+export function assignmentsFor(db: Db, planIds: (string | null)[]): Assignments {
   const ids = [...new Set(planIds.filter((p): p is string => !!p))];
   if (ids.length === 0) return new Map();
   const rows = db
@@ -54,7 +54,9 @@ function assignmentsFor(db: Db, planIds: (string | null)[]): Assignments {
 function toTripView(trip: TripRow, sub: Sub, at: Date, assignments: Assignments): TripView {
   return {
     id: trip.id, serviceDate: trip.serviceDate, pickupDate: addDays(trip.serviceDate, trip.dayOffset), direction: trip.direction,
-    windowStart: trip.windowStart, windowEnd: trip.windowEnd, dayOffset: trip.dayOffset, state: trip.state, stateLabel: TRIP_STATE_LABELS[trip.state],
+    windowStart: trip.windowStart, windowEnd: trip.windowEnd, dayOffset: trip.dayOffset, state: trip.state,
+    // A trip whose driver withdrew has no replacement yet: say so, rather than "your driver has changed".
+    stateLabel: trip.state === "reassigned" && !trip.routePlanId ? "We're arranging an update" : TRIP_STATE_LABELS[trip.state],
     note: null, skip: skipEligibility(trip, at), creditPaise: skipCreditPaise(sub),
     assignment: trip.routePlanId ? (assignments.get(trip.routePlanId) ?? null) : null,
   };

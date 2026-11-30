@@ -29,6 +29,13 @@
       "when": 1796021093537,
       "tag": "0003_planner",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796022676529,
+      "tag": "0004_live_tracking",
+      "breakpoints": true
     }
   ]
 }

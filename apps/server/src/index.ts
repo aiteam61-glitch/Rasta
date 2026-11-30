@@ -4,7 +4,8 @@ import { config } from "./config.js";
 import { openDatabase, runMigrations } from "./db/client.js";
 import { resetAndSeed } from "./db/reset.js";
 import { startNightlyJob } from "./jobs/nightly.js";
-import { attachSocket } from "./socket.js";
+import { attachLive } from "./modules/tracking/gateway.js";
+import { createLiveBus } from "./modules/tracking/live-bus.js";
 
 const handle = openDatabase();
 runMigrations(handle);
@@ -16,12 +17,16 @@ if (config.demoMode && userCount === 0) {
   console.log("[server] empty database detected, loaded demo seed");
 }
 
-const app = createApp(handle);
+const bus = createLiveBus();
+const app = createApp(handle, bus);
 const httpServer = createServer(app);
-attachSocket(httpServer);
+const live = attachLive(httpServer, handle, bus);
 
 const nightlyJob = startNightlyJob(handle);
-httpServer.on("close", () => nightlyJob?.stop());
+httpServer.on("close", () => {
+  nightlyJob?.stop();
+  live.close();
+});
 
 httpServer.listen(config.port, () => {
   console.log(`[server] listening on http://localhost:${config.port} (demo mode: ${config.demoMode})`);

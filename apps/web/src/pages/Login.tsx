@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ROLE_HOME_AREA, ROLE_LABELS, ROLES, type DemoUser, type Role, type SessionUser } from "@rasta/shared";
 import { api, ApiError } from "../api";
 import { useAuth } from "../auth";
+import { closeSocket } from "../socket";
 import { DemoBadge } from "../components/DemoBadge";
 
 export function Login() {
@@ -23,6 +24,7 @@ export function Login() {
   }, []);
 
   async function finish(u: SessionUser) {
+    closeSocket(); // a new sign-in starts a new live connection with its own rooms
     await refresh();
     const area = ROLE_HOME_AREA[u.role];
     navigate(area ? `/${area}` : "/login");

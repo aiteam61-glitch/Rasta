@@ -7,6 +7,7 @@ import { DemoBadge } from "../../components/DemoBadge";
 import type { OnboardingInfo } from "../onboarding/types";
 import { longDate, rupees, shortDate, to12, weekdayShort } from "../onboarding/ui";
 import { ScheduleCalendar } from "./Calendar";
+import { LiveLine } from "./LiveLine";
 import { STATE_ICON, directionLabel, stateChipClass } from "./labels";
 import { TripRow } from "./TripRow";
 
@@ -79,6 +80,7 @@ function RiderSection({ r, today, onChanged }: { r: TodayRiderView; today: strin
           <>
             <p className="big">{when(next.pickupDate, today)}, {to12(next.windowStart)}</p>
             <p>{directionLabel(next.direction, r.kind)}. Pickup between {to12(next.windowStart)} and {to12(next.windowEnd)}.</p>
+            <LiveLine tripId={next.id} onStateChange={onChanged} />
             {next.assignment ? (
               <p>Driver {next.assignment.driverName}, {next.assignment.vehicleType} {next.assignment.registration}. <DemoBadge>Demo record</DemoBadge></p>
             ) : (

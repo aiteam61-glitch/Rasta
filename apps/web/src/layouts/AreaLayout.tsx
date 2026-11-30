@@ -2,6 +2,7 @@ import { Link, NavLink, Navigate, Outlet, useNavigate } from "react-router-dom";
 import { ROLE_HOME_AREA, ROLE_LABELS, type AppArea } from "@rasta/shared";
 import { useAuth } from "../auth";
 import { DemoBadge } from "../components/DemoBadge";
+import { useDriverDark } from "../features/driver/theme";
 
 /**
  * Frontend mirror of the backend role gate: redirects signed-out visitors and explains wrong-role access.
@@ -10,6 +11,7 @@ import { DemoBadge } from "../components/DemoBadge";
 export function AreaLayout({ area, title }: { area: AppArea; title: string }) {
   const { user, loading, signOut } = useAuth();
   const navigate = useNavigate();
+  const [dark, toggleDark] = useDriverDark();
 
   if (loading) return <p className="p-6 text-slate-600" role="status">Checking your session…</p>;
   if (!user) return <Navigate to="/login" replace />;
@@ -17,10 +19,11 @@ export function AreaLayout({ area, title }: { area: AppArea; title: string }) {
   const home = ROLE_HOME_AREA[user.role];
   const allowed = home === area;
   const rider = area === "rider";
+  const driver = area === "driver";
 
   return (
-    <div className={rider ? "rider-shell" : "min-h-screen"} data-area={area}>
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2">
+    <div className={rider ? "rider-shell" : driver ? `driver-shell${dark ? " dark" : ""}` : "min-h-screen"} data-area={area}>
+      <header className="app-header flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2">
         <span className="text-lg font-bold" style={{ color: "var(--teal-d)" }}>Rasta{rider ? "" : ` · ${title}`}</span>
         <div className="flex items-center gap-2 text-sm">
           {!rider && (
@@ -28,6 +31,7 @@ export function AreaLayout({ area, title }: { area: AppArea; title: string }) {
               {user.name} <span className="text-slate-500">({ROLE_LABELS[user.role]})</span>
             </span>
           )}
+          {driver && <button type="button" className="link-btn" aria-pressed={dark} onClick={toggleDark}>{dark ? "Light mode" : "Dark mode"}</button>}
           <DemoBadge>Demo session</DemoBadge>
           <button
             type="button"
@@ -50,7 +54,7 @@ export function AreaLayout({ area, title }: { area: AppArea; title: string }) {
           ))}
         </nav>
       )}
-      <main className={rider ? "flex flex-1 flex-col" : "mx-auto max-w-6xl p-4"}>
+      <main className={rider || driver ? "flex flex-1 flex-col" : "mx-auto max-w-6xl p-4"}>
         {allowed ? (
           <Outlet />
         ) : (

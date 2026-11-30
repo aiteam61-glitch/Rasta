@@ -1,0 +1,191 @@
+import { z } from "zod";
+import type { Direction } from "./schedule.js";
+import type { TripState } from "./trip.js";
+
+/** Live tracking rules (PRD 7.5 and Simple PRD section 6). */
+export const STALE_AFTER_SECONDS = 20;
+/** Within this distance of the next stop the driver is asked to confirm arrival. The driver's confirmation, not GPS, changes the trip state. */
+export const GEOFENCE_METERS = 100;
+export const LOCATION_INTERVAL_MS = 3000;
+/** A position that implies faster travel than this since the last one is rejected as impossible. */
+export const MAX_PLAUSIBLE_SPEED_KMPH = 120;
+
+/** Socket.IO event names. The driver client sends `driverLocation`; the server sends everything else. */
+export const SOCKET_EVENTS = {
+  driverLocation: "driver:location",
+  arrivalPrompt: "driver:arrival_prompt",
+  tripLocation: "trip:location",
+  tripState: "trip:state",
+  tripStale: "trip:stale",
+  opsLocation: "ops:location",
+  opsState: "ops:state",
+} as const;
+
+const lat = z.number().min(-90).max(90);
+const lng = z.number().min(-180).max(180);
+
+/** What a driver client (a phone, or the simulator) sends over the socket. Validated again on the server. */
+export const locationMessageSchema = z.object({
+  lat,
+  lng,
+  accuracy: z.number().min(0).max(5000).optional(),
+  speedKmph: z.number().min(0).max(300).optional(),
+  heading: z.number().min(0).max(360).optional(),
+  /** When the device took the reading. The server also records when it received it. */
+  recordedAt: z.string().datetime().optional(),
+  /** Labels the data: simulated positions are shown with a Demo label and are never real safety monitoring. */
+  source: z.enum(["device", "simulator"]).default("device"),
+});
+export type LocationMessage = z.infer<typeof locationMessageSchema>;
+
+export const DRIVER_CANT_DO_REASONS = ["vehicle_breakdown", "driver_unwell", "family_emergency", "accident", "other"] as const;
+export type CantDoReason = (typeof DRIVER_CANT_DO_REASONS)[number];
+export const CANT_DO_LABELS: Record<CantDoReason, string> = {
+  vehicle_breakdown: "Vehicle breakdown",
+  driver_unwell: "I am unwell",
+  family_emergency: "Family emergency",
+  accident: "Accident or road blockage",
+  other: "Another reason",
+};
+
+const key = z.string().min(8, "Missing idempotency key").max(80);
+const tripIds = z.array(z.string().min(1).max(120)).min(1).max(12);
+const locationHint = z.object({ lat, lng, accuracy: z.number().min(0).max(5000).optional() }).optional();
+
+/** Every driver write. `idempotencyKey` makes a retried tap safe: the same key never records an action twice. */
+export const driverActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("start"), idempotencyKey: key, location: locationHint }),
+  z.object({ action: z.literal("arrive"), idempotencyKey: key, tripIds, location: locationHint }),
+  z.object({ action: z.literal("board"), idempotencyKey: key, tripIds, location: locationHint }),
+  z.object({ action: z.literal("no_show"), idempotencyKey: key, tripIds, location: locationHint }),
+  z.object({ action: z.literal("drop"), idempotencyKey: key, tripIds, location: locationHint }),
+  z.object({ action: z.literal("cant_do"), idempotencyKey: key, reason: z.enum(DRIVER_CANT_DO_REASONS, { error: "Pick a reason" }), note: z.string().trim().max(200).optional(), location: locationHint }),
+]);
+export type DriverActionRequest = z.infer<typeof driverActionSchema>;
+export type DriverActionName = DriverActionRequest["action"];
+
+// ---- Views shared by the API and the apps -------------------------------------------------------------------------------
+
+export interface LivePosition {
+  lat: number;
+  lng: number;
+  recordedAt: string;
+  receivedAt: string;
+  secondsAgo: number;
+  stale: boolean;
+  source: "device" | "simulator";
+}
+
+export interface DriverStopRider {
+  tripId: string;
+  /** First name only: a driver sees the minimum needed to find and recognise the rider. */
+  firstName: string;
+  state: TripState;
+  stateLabel: string;
+}
+
+export interface DriverStopView {
+  seq: number;
+  kind: "home" | "destination";
+  stopType: "pickup" | "dropoff";
+  label: string;
+  address: string;
+  gateNote: string | null;
+  lat: number;
+  lng: number;
+  plannedTime: string;
+  /** Nothing is left to do at this stop. */
+  done: boolean;
+  riders: DriverStopRider[];
+}
+
+export interface NextStepView {
+  stopSeq: number;
+  /** "Stop 2 of 4". */
+  progress: string;
+  title: string;
+  detail: string;
+  primary: { action: "start" | "arrive" | "board" | "drop"; label: string; tripIds: string[] } | null;
+  /** Riders at this stop who have arrived and may be marked no-show. */
+  noShow: { tripId: string; firstName: string }[];
+  distanceMeters: number | null;
+  etaMinutes: number | null;
+  /** Set when the vehicle is inside the geofence of a stop it has not yet confirmed arrival at. */
+  arrivalPrompt: { distanceMeters: number; message: string } | null;
+}
+
+export interface DriverRouteView {
+  id: string;
+  serviceDate: string;
+  /** The date the first pickup actually happens (the next morning for a night shift's return). */
+  pickupDate: string;
+  direction: Direction;
+  status: "draft" | "published" | "locked" | "completed" | "cancelled";
+  startsAt: string;
+  endsAt: string;
+  vehicle: { type: string; registration: string; capacity: number };
+  started: boolean;
+  completed: boolean;
+  canStart: boolean;
+  startBlockedReason: string | null;
+  stops: DriverStopView[];
+  next: NextStepView | null;
+  position: LivePosition | null;
+}
+
+export interface DriverRoutesResponse {
+  today: string;
+  now: string;
+  routes: DriverRouteView[];
+}
+
+export interface DriverActionResult {
+  routeId: string;
+  /** True when this key had already been used: nothing new was recorded. */
+  replayed: boolean;
+  changes: { tripId: string; from: TripState; to: TripState; eventType: string }[];
+  route: DriverRouteView;
+}
+
+export interface TripLiveView {
+  tripId: string;
+  state: TripState;
+  stateLabel: string;
+  /** The trip is under way, so a position may be shared with you. */
+  active: boolean;
+  position: LivePosition | null;
+  etaMinutes: number | null;
+  assignment: { driverName: string; vehicleType: string; registration: string } | null;
+}
+
+/** Payloads the server sends to riders, guardians and ops. A rider's payload names only that rider's own trip. */
+export interface TripLocationEvent {
+  tripId: string;
+  lat: number;
+  lng: number;
+  recordedAt: string;
+  receivedAt: string;
+  source: "device" | "simulator";
+  etaMinutes: number | null;
+}
+export interface TripStateEvent {
+  tripId: string;
+  state: TripState;
+  stateLabel: string;
+  eventType: string;
+  at: string;
+}
+export interface TripStaleEvent {
+  tripId: string;
+  lastUpdatedAt: string;
+}
+export interface OpsLocationEvent {
+  routePlanId: string;
+  driverId: string;
+  tripIds: string[];
+  lat: number;
+  lng: number;
+  recordedAt: string;
+  receivedAt: string;
+  source: "device" | "simulator";
+}

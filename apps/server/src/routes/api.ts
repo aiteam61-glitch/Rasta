@@ -6,7 +6,7 @@ import type { DbHandle } from "../db/client.js";
 import { auditLogs } from "../db/schema.js";
 import { resetAndSeed } from "../db/reset.js";
 import { tableCounts } from "../db/summary.js";
-import { respond, sendError } from "../http.js";
+import { parseBody, respond, sendError } from "../http.js";
 import { getDriverForUser, listRidersForUser } from "../services/access.js";
 import { scheduleForUser, skipTrip, todayForUser } from "../services/rider-trips.js";
 import { generateTrips, GENERATION_WINDOW_DAYS } from "../services/trip-generator.js";
@@ -14,6 +14,10 @@ import { addDays } from "@rasta/shared";
 import { todayIst } from "../clock.js";
 import { z } from "zod";
 import { getPlannerRun, listPlannerRuns, runPlanner } from "../modules/planner/service.js";
+import { applyDriverAction, listDriverRoutes, routeWaypoints } from "../modules/driver/service.js";
+import { broadcastStateChanges, tripLive } from "../modules/tracking/service.js";
+import type { LiveBus } from "../modules/tracking/live-bus.js";
+import { driverActionSchema } from "@rasta/shared";
 import { onboardingRouter } from "./onboarding.js";
 
 const generateQuery = z.object({
@@ -26,7 +30,7 @@ const plannerQuery = z.object({
   commit: z.enum(["true", "false"]).default("true"),
 });
 
-export function apiRouter(handle: DbHandle) {
+export function apiRouter(handle: DbHandle, bus: LiveBus) {
   const { db, sqlite } = handle;
   const router = Router();
 
@@ -41,9 +45,23 @@ export function apiRouter(handle: DbHandle) {
     respond(res, () => scheduleForUser(db, req.auth!.user, month));
   });
   router.post("/rider/trips/:id/skip", requireRole("parent", "adult"), (req, res) => respond(res, () => skipTrip(db, req.auth!.user, String(req.params.id))));
+  /** Where a ride is right now, for the rider or guardian who may see it. 404 for anyone else. */
+  router.get("/rider/trips/:id/live", requireRole("parent", "adult"), (req, res) => respond(res, () => tripLive(db, req.auth!.user, String(req.params.id))));
   router.use("/onboarding", onboardingRouter(handle));
 
-  // Driver area: drivers only, only their own record.
+  // Driver area: drivers only, only their own routes.
+  router.get("/driver/routes", requireRole("driver"), (req, res) => respond(res, () => listDriverRoutes(db, req.auth!.user)));
+  router.get("/driver/routes/:id/waypoints", requireRole("driver"), (req, res) => respond(res, () => ({ waypoints: routeWaypoints(db, req.auth!.user, String(req.params.id)) })));
+  /** Every driver write: start, arrive, board, no-show, drop, or "can't do this trip". Validated, idempotent, and broadcast to authorised rooms only. */
+  router.post("/driver/routes/:id/actions", requireRole("driver"), (req, res) => {
+    const body = parseBody(driverActionSchema, req.body, res);
+    if (!body) return;
+    respond(res, () => {
+      const out = applyDriverAction(handle, req.auth!.user, String(req.params.id), body);
+      broadcastStateChanges(bus, out.changes);
+      return out.result;
+    });
+  });
   router.get("/driver/me", requireRole("driver"), (req, res) => {
     const driver = getDriverForUser(db, req.auth!.user);
     if (!driver) return void sendError(res, 404, "not_found", "No driver profile for this account.");

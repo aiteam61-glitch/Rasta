@@ -73,3 +73,33 @@ legend { font-size: 14px; font-weight: 700; padding: 0; margin-bottom: 4px; }
 .results button { width: 100%; text-align: left; padding: 10px 12px; min-height: 48px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; cursor: pointer; }
 .results li:first-child button { border-top: 0; }
 .results button:hover { background: var(--tint); }
+
+/* Driver app: high contrast, big targets, and a dark mode. Every button is at least 56px tall. */
+.driver-shell { --bg: #ffffff; --card: #ffffff; --ink: #0b1220; --mute: #334155; --line: #94a3b8; --tint: #e6f4f1; --teal: #0f766e; --teal-d: #0b4f4a;
+  --amber-t: #fef3c7; --green-t: #dcfce7; --red: #b91c1c; width: 480px; max-width: 100%; min-height: 100vh; margin: 0 auto; background: var(--bg); color: var(--ink); display: flex; flex-direction: column; font-size: 18px; }
+.driver-shell.dark { --bg: #0b1220; --card: #111827; --ink: #f8fafc; --mute: #cbd5e1; --line: #64748b; --tint: #134e4a; --teal: #2dd4bf; --teal-d: #99f6e4;
+  --amber-t: #78350f; --green-t: #14532d; --red: #f87171; }
+@media (min-width: 520px) { .driver-shell { box-shadow: 0 12px 40px rgba(15, 23, 42, 0.18); } }
+.driver-shell .app-header { background: var(--card); border-color: var(--line); color: var(--ink); }
+.driver-shell .app-header span, .driver-shell .app-header button { color: var(--ink); }
+.driver-shell .card { background: var(--card); border-color: var(--line); color: var(--ink); }
+.driver-shell .chip { background: var(--amber-t); color: var(--ink); border: 1px solid var(--line); }
+.driver-shell .chip.ok { background: var(--green-t); }
+.driver-shell .chip.grey { background: transparent; }
+.driver-shell .chip.urgent { background: #7f1d1d; color: #fff; }
+.driver-shell small, .driver-shell .mute, .driver-shell .hint { color: var(--mute); }
+.driver-shell .err { color: var(--red); }
+.driver-shell .input { background: var(--card); color: var(--ink); border-color: var(--line); }
+.driver-shell button, .driver-shell .btn, .driver-shell .day-chip, .driver-shell .link-btn { min-height: 56px; font-size: 18px; }
+.driver-shell .btn { color: #fff; background: var(--teal); }
+.driver-shell.dark .btn { color: #042f2e; }
+.driver-shell .btn.alt { background: var(--tint); color: var(--ink); border: 2px solid var(--line); }
+.driver-shell .btn-xl { min-height: 76px; font-size: 24px; letter-spacing: 0.2px; }
+.driver-shell .btn-danger { background: transparent; color: var(--red); border: 3px solid var(--red); }
+.driver-shell .day-chip { color: var(--ink); background: var(--card); border-color: var(--line); }
+.driver-shell .day-chip[aria-pressed="true"] { background: var(--teal); color: #fff; }
+.driver-shell.dark .day-chip[aria-pressed="true"] { color: #042f2e; }
+.driver-shell .opt.sel { background: var(--tint); border-color: var(--teal); }
+.driver-main { flex: 1; padding: 16px; display: grid; gap: 14px; align-content: start; }
+.next-card { position: sticky; top: 0; z-index: 5; border: 3px solid var(--teal); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
+.prompt { padding: 12px; border-radius: 12px; background: var(--amber-t); border: 2px solid var(--amber); font-weight: 700; }

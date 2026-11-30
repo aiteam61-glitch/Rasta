@@ -5,9 +5,11 @@ import { checkOrigin, loadSession } from "./auth/middleware.js";
 import { config } from "./config.js";
 import type { DbHandle } from "./db/client.js";
 import { sendError } from "./http.js";
+import { createLiveBus, type LiveBus } from "./modules/tracking/live-bus.js";
 import { apiRouter } from "./routes/api.js";
 
-export function createApp(handle: DbHandle) {
+/** `bus` carries realtime events to the socket server once it is attached. Without one, the app still works. */
+export function createApp(handle: DbHandle, bus: LiveBus = createLiveBus()) {
   const app = express();
   app.set("trust proxy", false);
   app.use(cors({ origin: config.webOrigin, credentials: true }));
@@ -20,7 +22,7 @@ export function createApp(handle: DbHandle) {
   });
 
   app.use("/auth", authRouter(handle.db));
-  app.use("/api", apiRouter(handle));
+  app.use("/api", apiRouter(handle, bus));
 
   app.use((_req, res) => sendError(res, 404, "not_found", "Not found."));
   const onError: ErrorRequestHandler = (err, _req, res, _next) => {

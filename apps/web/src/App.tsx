@@ -1,7 +1,8 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AreaLayout } from "./layouts/AreaLayout";
 import { Login } from "./pages/Login";
-import { AreaHome } from "./pages/AreaHome";
+import { OpsHome } from "./pages/AreaHome";
+import { DriverApp } from "./features/driver/DriverApp";
 import { Onboarding } from "./features/onboarding/Onboarding";
 import { RiderIndex, RiderToday } from "./features/rider/RiderToday";
 import { PlannerPage } from "./features/ops/PlannerPage";
@@ -16,10 +17,10 @@ export function App() {
         <Route path="onboarding" element={<Onboarding />} />
       </Route>
       <Route path="/driver" element={<AreaLayout area="driver" title="Driver" />}>
-        <Route index element={<AreaHome area="driver" />} />
+        <Route index element={<DriverApp />} />
       </Route>
       <Route path="/ops" element={<AreaLayout area="ops" title="Operations" />}>
-        <Route index element={<AreaHome area="ops" />} />
+        <Route index element={<OpsHome />} />
         <Route path="planner" element={<PlannerPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/login" replace />} />

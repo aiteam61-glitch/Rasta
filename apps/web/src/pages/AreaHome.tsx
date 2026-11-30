@@ -1,56 +1,12 @@
 import { useState } from "react";
-import type { AppArea, SessionUser } from "@rasta/shared";
+import type { SessionUser } from "@rasta/shared";
 import { api, ApiError, useApi } from "../api";
 import { DemoBadge } from "../components/DemoBadge";
-
-export function AreaHome({ area }: { area: Exclude<AppArea, "rider"> }) {
-  return area === "driver" ? <DriverHome /> : <OpsHome />;
-}
 
 function Status({ loading, error }: { loading: boolean; error: ApiError | null }) {
   if (loading) return <p role="status" className="text-slate-600">Loading…</p>;
   if (error) return <p role="alert" className="text-red-700">✖ {error.message}</p>;
   return null;
-}
-
-interface DriverMe {
-  driver: {
-    name: string;
-    state: string;
-    isStandby: boolean;
-    vehicle: { type: string; capacity: number; registration: string; state: string } | null;
-    eligibility: { eligible: boolean; reasons: string[] };
-  };
-}
-
-function DriverHome() {
-  const { data, error, loading } = useApi<DriverMe>("/api/driver/me");
-  const d = data?.driver;
-  return (
-    <section>
-      <h1 className="text-2xl font-semibold">Driver today</h1>
-      <p className="mt-1 text-sm text-slate-600">Assigned routes and the next-stop action arrive with the planner milestone.</p>
-      <div className="mt-4">
-        <Status loading={loading} error={error} />
-        {d && (
-          <article className="rounded-lg border border-slate-200 bg-white p-4">
-            <h2 className="font-semibold">
-              {d.name} {d.isStandby && <span className="text-slate-500">· standby</span>}
-            </h2>
-            <p className="mt-1 text-sm">
-              Vehicle: {d.vehicle ? `${d.vehicle.type}, ${d.vehicle.capacity} seats, ${d.vehicle.registration}` : "none"} <DemoBadge>Demo record</DemoBadge>
-            </p>
-            <p className={`mt-2 font-medium ${d.eligibility.eligible ? "text-green-800" : "text-red-700"}`}>
-              {d.eligibility.eligible ? "✔ Eligible for assignment" : "✖ Not assignable"}
-            </p>
-            {d.eligibility.reasons.map((r) => (
-              <p key={r} className="text-sm text-red-700">{r}</p>
-            ))}
-          </article>
-        )}
-      </div>
-    </section>
-  );
 }
 
 interface OpsSummary {
@@ -61,7 +17,7 @@ interface OpsSummary {
   user: SessionUser;
 }
 
-function OpsHome() {
+export function OpsHome() {
   const { data, error, loading, reload } = useApi<OpsSummary>("/api/ops/summary");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);

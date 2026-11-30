@@ -5,10 +5,12 @@ import {
 import { now, todayIst } from "../../clock.js";
 import type { Db, DbHandle } from "../../db/client.js";
 import {
-  auditLogs, children, drivers, guardians, notifications, plannerRuns, poolApprovals, places, riders, routePlans, routeStops, subscriptions, tripEvents, trips, vehicles,
+  auditLogs, children, drivers, notifications, plannerRuns, poolApprovals, places, riders, routePlans, routeStops, subscriptions, tripEvents, trips, vehicles,
 } from "../../db/schema.js";
 import { HttpError } from "../../http.js";
 import { driverEligibility } from "../../services/eligibility.js";
+import { recipientsFor } from "../../services/recipients.js";
+import { densifyPath } from "../tracking/geo.js";
 import { planRoutes, type BusyInterval, type PlannerDriver, type PlannerPlace, type PlannerTrip } from "./planner.js";
 
 export interface RunOptions {
@@ -77,12 +79,6 @@ function loadInput(db: Db, date: string): { trips: PlannerTrip[]; drivers: Plann
   return { trips: plannerTrips, drivers: plannerDrivers, busy };
 }
 
-/** The accounts to tell about a rider's trip: whoever pays for it, plus a child's guardians who have accounts. */
-function recipients(db: Db, tripRiderId: string, ownerUserId: string): string[] {
-  const guardianUsers = db.select({ userId: guardians.userId }).from(guardians).where(eq(guardians.childRiderId, tripRiderId)).all().map((g) => g.userId).filter((u): u is string => !!u);
-  return [...new Set([ownerUserId, ...guardianUsers])].sort();
-}
-
 export function runPlanner(handle: DbHandle, opts: RunOptions): PlannerRunView {
   const { db, sqlite } = handle;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.date) || Number.isNaN(Date.parse(`${opts.date}T00:00:00Z`))) throw new HttpError(400, "validation_failed", "Use a date like 2026-12-01.");
@@ -114,7 +110,7 @@ export function runPlanner(handle: DbHandle, opts: RunOptions): PlannerRunView {
     for (const r of routes) {
       db.insert(routePlans).values({
         id: r.id, serviceDate: opts.date, direction: r.direction, driverId: r.driverId, vehicleId: r.vehicleId, status: "published", explanation: r.explanation,
-        plannerRunId: runId, score: r.score.total, startsAt: r.startsAt, endsAt: r.endsAt, createdAt: stamp,
+        plannerRunId: runId, score: r.score.total, startsAt: r.startsAt, endsAt: r.endsAt, waypoints: waypointsFor(r, input.drivers), createdAt: stamp,
       }).run();
       for (const s of r.stops) {
         db.insert(routeStops).values({ id: `${r.id}_s${s.seq}`, routePlanId: r.id, tripId: s.tripId, seq: s.seq, placeId: s.placeId, stopType: s.stopType, plannedTime: s.plannedTime }).run();
@@ -132,7 +128,7 @@ export function runPlanner(handle: DbHandle, opts: RunOptions): PlannerRunView {
         // Tell the people who care. Driver details are seeded demo records, not a real verification.
         const t = riderOf.get(tripId)!;
         const sub = subs.get(trip.subscriptionId)!;
-        for (const userId of recipients(db, trip.riderId, sub.ownerUserId)) {
+        for (const userId of recipientsFor(db, trip.riderId, sub.ownerUserId)) {
           db.insert(notifications).values({
             id: `nt_${runId}_${tripId}_${userId}`, userId, tripId, type: "trip_assigned", title: `Driver confirmed for ${opts.date}`,
             body: `${t.riderName}: ${r.driverName} in a ${r.vehicleType} (${r.registration}). Pickup between ${t.windowStart} and ${t.windowEnd}. Demo data: driver details are seeded, not a real verification.`,
@@ -146,7 +142,7 @@ export function runPlanner(handle: DbHandle, opts: RunOptions): PlannerRunView {
     for (const u of result.unassigned) {
       const trip = tripRows.get(u.tripId)!;
       const sub = subs.get(trip.subscriptionId)!;
-      for (const userId of recipients(db, trip.riderId, sub.ownerUserId)) {
+      for (const userId of recipientsFor(db, trip.riderId, sub.ownerUserId)) {
         db.insert(notifications).values({
           id: `nt_unassigned_${u.tripId}_${userId}`, userId, tripId: u.tripId, type: "trip_unassigned", title: "We're arranging an update",
           body: `We haven't confirmed a driver for ${u.riderName}'s ${u.direction === "outbound" ? "outbound" : "return"} ride on ${opts.date} yet. Operations is looking into it and we'll tell you what is confirmed.`,
@@ -182,4 +178,12 @@ export function getPlannerRun(db: Db, id: string): PlannerRunView {
   if (!r) throw new HttpError(404, "not_found", "No such planner run.");
   const body = JSON.parse(r.result) as PlannerResultView;
   return { ...body, id: r.id, serviceDate: r.serviceDate, status: "committed", createdAt: r.createdAt, actorUserId: r.actorUserId, inputTrips: r.inputTrips, assignedTrips: r.assignedTrips, executionMs: r.executionMs, config: JSON.parse(r.config) as PlannerConfig };
+}
+
+/** Cached geometry for a route: from the driver's home through every stop, a point about every 60 m. Straight segments (Demo: no routing service). */
+function waypointsFor(route: PlannerResultView["routes"][number], drivers: PlannerDriver[]): string {
+  const home = drivers.find((d) => d.id === route.driverId)?.home;
+  const corners = [...(home ? [home] : []), ...route.stops.map((s) => ({ lat: s.lat, lng: s.lng }))];
+  const dense = densifyPath(corners, 60).map((p) => ({ lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6 }));
+  return JSON.stringify(dense);
 }

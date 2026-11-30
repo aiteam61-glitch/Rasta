@@ -12,6 +12,7 @@ export const TRIP_EVENT_TYPES = [
   "dropped",
   "cancelled",
   "reassigned",
+  "exception",
   "deviation",
   "sos",
 ] as const;
