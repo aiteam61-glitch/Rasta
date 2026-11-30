@@ -1,12 +1,14 @@
 import { useState } from "react";
-import type { SessionUser } from "@rasta/shared";
+import type { OpsLiveResponse, SessionUser } from "@rasta/shared";
+import { Link } from "react-router-dom";
 import { api, ApiError, useApi } from "../api";
 import { DemoBadge } from "../components/DemoBadge";
+import { Button, PageSkeleton } from "../components/ui";
 import { useNotifications } from "../features/notifications/notifications";
 
 function Status({ loading, error }: { loading: boolean; error: ApiError | null }) {
-  if (loading) return <p role="status" className="text-slate-600">Loading…</p>;
-  if (error) return <p role="alert" className="text-red-700">✖ {error.message}</p>;
+  if (loading) return <PageSkeleton label="Loading" cards={1} />;
+  if (error) return <p role="alert" className="err">⚠ {error.message}</p>;
   return null;
 }
 
@@ -18,12 +20,24 @@ interface OpsSummary {
   user: SessionUser;
 }
 
+function Kpi({ label, value, to, urgent }: { label: string; value: string | null; to: string; urgent?: boolean }) {
+  return (
+    <li>
+      <Link to={to} className={`grid min-h-[88px] content-between rounded-ct border p-3 no-underline ${urgent ? "border-red-600 bg-red-50 text-red-900" : "border-ct-line bg-ct-card text-ct-ink"}`}>
+        <small className={urgent ? "text-red-900" : ""}>{urgent && <span aria-hidden="true">⛔ </span>}{label}</small>
+        {value === null ? <span aria-hidden="true" className="skeleton block h-7 w-12" /> : <b className="text-[28px] leading-none">{value}</b>}
+      </Link>
+    </li>
+  );
+}
+
 export function OpsHome() {
   const { data, error, loading, reload } = useApi<OpsSummary>("/api/ops/summary");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const { notifications, markRead } = useNotifications();
   const alerts = notifications.filter((n) => n.priority === "high" && !n.readAt);
+  const live = useApi<OpsLiveResponse>("/api/ops/live");
 
   async function reset() {
     if (!window.confirm("Reset all demo data back to the seeded scenario? Trips, events and changes made since seeding will be lost.")) return;
@@ -34,7 +48,7 @@ export function OpsHome() {
       setMessage("✔ Demo data was reset and reseeded.");
       reload();
     } catch (e) {
-      setMessage(`✖ ${e instanceof ApiError ? e.message : "Reset failed"}`);
+      setMessage(`⚠ ${e instanceof ApiError ? e.message : "Reset failed"}`);
     } finally {
       setBusy(false);
     }
@@ -42,10 +56,16 @@ export function OpsHome() {
 
   return (
     <section>
-      <h1 className="text-2xl font-semibold">Operations overview</h1>
-      <p className="mt-1 text-sm text-slate-600">Live trips, planner and exceptions arrive in later milestones. Below is the real database state.</p>
+      <h1 className="text-2xl font-bold">Operations overview</h1>
+      <p className="mt-1 text-sm text-ct-mute">Where today stands, and what needs a person. Below that, the real database state.</p>
+      <ul className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4" aria-label="At a glance">
+        <Kpi label="Routes today" value={live.data ? String(live.data.routes.length) : null} to="/ops/live" />
+        <Kpi label="Under way now" value={live.data ? String(live.data.counts.activeRoutes) : null} to="/ops/live" />
+        <Kpi label="Unresolved incidents" value={live.data ? String(live.data.counts.unresolved) : null} to="/ops/live" urgent={(live.data?.counts.unresolved ?? 0) > 0} />
+        <Kpi label="Open incidents" value={live.data ? String(live.data.counts.open) : null} to="/ops/live" />
+      </ul>
       <div className="mt-4 space-y-3">
-        <section aria-label="Alerts needing attention" className="rounded-lg border-2 border-red-300 bg-red-50 p-3">
+        <section aria-label="Alerts needing attention" className={`rounded-ct border-2 p-3 ${alerts.length > 0 ? "border-red-400 bg-red-50" : "border-ct-line bg-ct-card"}`}>
           <h2 className="text-lg font-semibold">Alerts needing attention {alerts.length > 0 && <span className="badge">{alerts.length}</span>}</h2>
           {alerts.length === 0 ? (
             <p className="text-sm text-slate-700">✔ No open high-priority alerts.</p>
@@ -56,7 +76,7 @@ export function OpsHome() {
                   <p className="font-semibold">⚠ {n.title} <DemoBadge>Demo</DemoBadge></p>
                   <p className="text-sm">{n.body}</p>
                   <p className="text-xs text-slate-600">{new Date(n.createdAt).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" })} IST</p>
-                  <button type="button" className="mt-2 min-h-11 rounded-lg bg-teal-800 px-4 text-white" onClick={() => void markRead([n.id])}>Acknowledge</button>
+                  <Button inline className="mt-2" onClick={() => void markRead([n.id])}>Acknowledge</Button>
                 </li>
               ))}
             </ul>
@@ -69,9 +89,7 @@ export function OpsHome() {
               <DemoBadge>{data.fixedClock ? "Pinned clock" : "Real clock"}</DemoBadge> Demo time: {new Date(data.now).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST
             </p>
             <div className="flex flex-wrap items-center gap-3">
-              <button type="button" disabled={busy || !data.demoMode} onClick={reset} className="min-h-11 rounded-lg bg-teal-800 px-4 text-white disabled:opacity-50">
-                {busy ? "Resetting…" : "Reset demo data"}
-              </button>
+              <Button inline loading={busy} loadingLabel="Resetting…" disabled={!data.demoMode} whyDisabled="Reset only works in demo mode." onClick={reset}>Reset demo data</Button>
               <DemoBadge>Demo tool</DemoBadge>
               {message && <span role="status">{message}</span>}
             </div>
@@ -144,7 +162,7 @@ function GenerateTripsCard({ onDone }: { onDone: () => void }) {
         </label>
         <button type="button" disabled={busy} onClick={run} className="min-h-11 rounded-lg bg-teal-800 px-4 text-white disabled:opacity-50">{busy ? "Generating…" : "Generate trips"}</button>
       </div>
-      {error && <p role="alert" className="mt-3 text-red-700">✖ {error}</p>}
+      {error && <p role="alert" className="mt-3 err">⚠ {error}</p>}
       {report && (
         <div role="status" className="mt-3 text-sm">
           <p>✔ {report.from} to {report.to} for {report.subscriptions} subscriptions: <strong>{report.created}</strong> created, {report.updated} updated, {report.cancelled} cancelled, {report.unchanged} unchanged, {report.exclusionsStored} excluded days with reasons.</p>

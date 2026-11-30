@@ -2,6 +2,7 @@ import { useState } from "react";
 import { STATUS_LABELS, type EconomicsAssumptions, type EconomicsStatus, type EconomicsView, type PriceConfigView, type RouteEconomicsRow, type VehicleType, type WaitlistAreaView } from "@rasta/shared";
 import { api, ApiError, useApi } from "../../api";
 import { DemoBadge } from "../../components/DemoBadge";
+import { PageSkeleton } from "../../components/ui";
 import { inr } from "../billing/money";
 
 const ist = (iso: string) => (iso ? new Date(iso).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" }) : "");
@@ -11,7 +12,7 @@ const btn = "min-h-11 rounded-lg px-4 font-semibold disabled:opacity-50";
 const STATUS_STYLE: Record<EconomicsStatus, { icon: string; cls: string }> = {
   viable: { icon: "✔", cls: "bg-green-100 text-green-900" },
   below_margin: { icon: "◐", cls: "bg-amber-100 text-amber-900" },
-  loss: { icon: "✖", cls: "bg-red-100 text-red-900" },
+  loss: { icon: "✖", cls: "bg-slate-200 text-slate-900 ring-1 ring-slate-500" },
   no_revenue: { icon: "–", cls: "bg-slate-100 text-slate-800" },
 };
 
@@ -34,8 +35,8 @@ export function EconomicsPage() {
         <h1 className="text-2xl font-semibold">Route economics <Illustrative /></h1>
         <p className="mt-1 text-sm text-slate-600">What each route earns and costs in a typical month, and how many riders it needs. All figures come from the assumptions below, which are fictional and editable. This is not validated business performance.</p>
       </div>
-      {error && <p role="alert" className="text-red-700">✖ {error.message}</p>}
-      {loading && !data && <p role="status">Loading…</p>}
+      {error && <p role="alert" className="err">⚠ {error.message}</p>}
+      {loading && !data && <PageSkeleton label="Loading route economics" cards={3} />}
       {data && (
         <>
           <div className="flex flex-wrap items-end gap-3">
@@ -66,7 +67,7 @@ export function EconomicsPage() {
 
 function Chip({ label, value, icon, alarm }: { label: string; value: string; icon?: string; alarm?: boolean }) {
   return (
-    <li className={`rounded-lg border px-3 py-2 ${alarm ? "border-red-600 bg-red-50 text-red-900" : "border-slate-300 bg-white"}`}>
+    <li className={`rounded-lg border px-3 py-2 ${alarm ? "border-ct-amber bg-ct-amber-tint text-ct-warn-ink" : "border-ct-line bg-ct-card"}`}>
       {icon && <span aria-hidden="true">{icon} </span>}<b>{value}</b> <span className="text-sm">{label}</span>
     </li>
   );
@@ -97,12 +98,12 @@ function RoutesTable({ routes }: { routes: RouteEconomicsRow[] }) {
                 <td className="p-2 text-right" title={`Vehicle ${inr(r.costBreakdown.vehiclePaise)}, fuel ${inr(r.costBreakdown.fuelPaise)}, support ${inr(r.costBreakdown.supportPaise)}, overhead ${inr(r.costBreakdown.overheadPaise)}, fees, credits and standby ${inr(r.costBreakdown.revenueLinkedPaise)}`}>
                   {inr(r.operationsCostPaise)}<br /><span className="text-xs text-slate-600">{r.runsPerMonth} runs, {r.loadedKm} km</span>
                 </td>
-                <td className={`p-2 text-right font-semibold ${r.contributionPaise < 0 ? "text-red-800" : ""}`}>{inr(r.contributionPaise)}</td>
+                <td className={`p-2 text-right font-semibold ${r.contributionPaise < 0 ? "text-ct-warn-ink" : ""}`}>{inr(r.contributionPaise)}</td>
                 <td className="p-2 text-right">{r.marginPercent === null ? "n/a" : `${r.marginPercent}%`}</td>
                 <td className="p-2 text-right">
                   {r.breakEvenRiders === null ? "never" : r.breakEvenRiders}
                   {r.targetRiders !== null && <><br /><span className="text-xs text-slate-600">{r.targetRiders} for the margin</span></>}
-                  {!r.fitsVehicle && <><br /><span className="text-xs font-semibold text-red-800">⚠ more than the seats</span></>}
+                  {!r.fitsVehicle && <><br /><span className="text-xs font-semibold text-ct-warn-ink">⚠ more than the seats</span></>}
                 </td>
                 <td className="p-2"><span className={`inline-block rounded px-2 py-0.5 text-xs font-bold ${st.cls}`}><span aria-hidden="true">{st.icon} </span>{STATUS_LABELS[r.status]}</span></td>
               </tr>
@@ -259,7 +260,7 @@ function AssumptionsForm({ view, onChanged }: { view: EconomicsView; onChanged: 
             <select className={input} value={draft.waitlistVehicle} onChange={(e) => setDraft({ ...draft, waitlistVehicle: e.target.value })}>{VEHICLES.map((v) => <option key={v}>{v}</option>)}</select>
           </label>
         </div>
-        {message && <p role={message.ok ? "status" : "alert"} className={message.ok ? "" : "text-red-700"}>{message.ok ? "✔" : "✖"} {message.text}</p>}
+        {message && <p role={message.ok ? "status" : "alert"} className={message.ok ? "" : "err"}>{message.ok ? "✔" : "✖"} {message.text}</p>}
         <div className="flex flex-wrap gap-3">
           <button type="submit" disabled={busy || !changed} className={`${btn} bg-teal-800 text-white`}>{busy ? "Saving…" : "Save assumptions"}</button>
           <button type="button" disabled={busy || (isDefault && !changed)} className={`${btn} border border-slate-700`} onClick={() => void reset()}>Reset to the defaults</button>
@@ -321,7 +322,7 @@ function BillingCard({ onChanged }: { onChanged: () => void }) {
         })}>Generate invoices (Demo)</button>
         {summary.data && <p className="text-sm" role="status">{period}: {Object.keys(summary.data.counts).length === 0 ? "no invoices yet" : Object.entries(summary.data.counts).map(([k, v]) => `${v} ${k}`).join(", ")}{summary.data.totalPaise > 0 ? ` · ${inr(summary.data.totalPaise)} in total` : ""}</p>}
       </div>
-      {message && <p role={message.ok ? "status" : "alert"} className={message.ok ? "" : "text-red-700"}>{message.ok ? "✔" : "✖"} {message.text}</p>}
+      {message && <p role={message.ok ? "status" : "alert"} className={message.ok ? "" : "err"}>{message.ok ? "✔" : "✖"} {message.text}</p>}
     </section>
   );
 }

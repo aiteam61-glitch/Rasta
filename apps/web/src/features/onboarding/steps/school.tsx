@@ -6,6 +6,7 @@ import {
 } from "@rasta/shared";
 import { useApi } from "../../../api";
 import { DemoBadge } from "../../../components/DemoBadge";
+import { SkeletonText } from "../../../components/ui";
 import { StepFrame } from "../Frame";
 import { OrgPicker, useOrganisation } from "../OrgPicker";
 import { saved, type StepCtx } from "../types";
@@ -132,7 +133,7 @@ export function GuardiansStepScreen({ ctx }: { ctx: StepCtx }) {
             <Check checked={g.authorisedHandover} onChange={(v) => update(i, { authorisedHandover: v })}>Allowed to receive {childFirst} at home</Check>
           </div>
         ))}
-        {errors.guardians && <span className="err" role="alert">✖ {errors.guardians}</span>}
+        {errors.guardians && <span className="err" role="alert">⚠ {errors.guardians}</span>}
         {rows.length < 4 && <button type="button" className="link-btn" onClick={() => setRows((r) => [...r, { name: "", relation: "", phone: "", authorisedHandover: true }])}>+ Add a guardian</button>}
       </section>
 
@@ -201,7 +202,7 @@ export function SchoolServiceStep({ ctx }: { ctx: StepCtx }) {
 
   return (
     <StepFrame step={5} total={6} title="Pick how your child travels" subtitle={<>One fixed price a month, no surge. <DemoBadge>Sample prices</DemoBadge></>} error={error ?? (quote.error?.message ?? null)} busy={busy} primaryLabel="Continue to consent" primaryDisabled={quote.loading || !!quote.error} onPrimary={onSubmit} onBack={ctx.back}>
-      {quote.loading && <p role="status" className="hint">Working out your prices…</p>}
+      {quote.loading && <div role="status"><span className="sr-only">Working out your prices</span><SkeletonText lines={3} /></div>}
       <Group legend="Vehicle and ride type" error={errors.vehicle}>
         {options.map((o) => {
           const selected = pick?.vehicle === o.vehicle && pick?.mode === o.mode;

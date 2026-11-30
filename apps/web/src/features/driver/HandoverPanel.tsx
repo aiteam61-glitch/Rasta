@@ -141,7 +141,7 @@ export function HandoverPanel({ route, rider, onChanged }: { route: DriverRouteV
         </div>
       )}
 
-      {error && <p className="err" role="alert">✖ {error}</p>}
+      {error && <p className="err" role="alert">⚠ {error}</p>}
 
       {/* Nobody home */}
       {!receiver && !h.locked && h.status !== "escalated" && (

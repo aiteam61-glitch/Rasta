@@ -84,7 +84,7 @@ export function PlannerPage() {
           )}
         </div>
         <p className="text-sm text-slate-600">Running assigns drivers, saves the routes, notifies riders and writes the run log. Trips that already have a driver are never replanned.</p>
-        {error && <p role="alert" className="text-red-700">✖ {error}</p>}
+        {error && <p role="alert" className="err">⚠ {error}</p>}
       </div>
 
       {!run && <p className="text-slate-600">Run the planner, or preview it, to see the groups, routes and reasons.</p>}

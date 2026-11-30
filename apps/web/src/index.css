@@ -1,10 +1,41 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 
-/* Design tokens and component styles copied from docs/mockups/styles.css ("Calm Trust" palette). */
+/*
+ * Design tokens: the "Calm Trust" palette from docs/mockups/styles.css.
+ * The runtime values live in :root (and are swapped for the driver's dark mode); Tailwind's theme points at them, so
+ * bg-ct-teal, text-ct-ink, border-ct-line and the rest follow whichever theme is on screen.
+ * RED is reserved for SOS and urgent alerts (--red, --urgent-*). Everything else uses teal, amber, green or neutrals.
+ */
 :root {
   --teal: #0f766e; --teal-d: #115e59; --amber: #f59e0b; --amber-t: #fef3c7; --green: #16a34a; --green-t: #dcfce7;
   --red: #dc2626; --bg: #f8fafc; --card: #fff; --ink: #0f172a; --mute: #475569; --line: #e2e8f0; --tint: #e6f4f1; --page: #e5ecef;
+  --warn-ink: #78350f; --ok-ink: #14532d; --urgent-tint: #fee2e2; --urgent-ink: #7f1d1d; --on-teal: #ffffff;
+}
+@theme inline {
+  --color-ct-teal: var(--teal);
+  --color-ct-teal-dark: var(--teal-d);
+  --color-ct-amber: var(--amber);
+  --color-ct-amber-tint: var(--amber-t);
+  --color-ct-warn-ink: var(--warn-ink);
+  --color-ct-green: var(--green);
+  --color-ct-green-tint: var(--green-t);
+  --color-ct-ok-ink: var(--ok-ink);
+  --color-ct-urgent: var(--red);
+  --color-ct-urgent-tint: var(--urgent-tint);
+  --color-ct-urgent-ink: var(--urgent-ink);
+  --color-ct-bg: var(--bg);
+  --color-ct-card: var(--card);
+  --color-ct-ink: var(--ink);
+  --color-ct-mute: var(--mute);
+  --color-ct-line: var(--line);
+  --color-ct-tint: var(--tint);
+  --color-ct-page: var(--page);
+  --color-ct-on-teal: var(--on-teal);
+  --radius-ct: 16px;
+  --radius-ct-btn: 14px;
+  --shadow-ct-sheet: 0 -6px 24px rgba(15, 23, 42, 0.25);
+  --font-sans: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.45 "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
@@ -28,7 +59,8 @@ small, .mute { color: var(--mute); font-size: 14px; }
 .chip { display: inline-flex; gap: 6px; padding: 4px 10px; border-radius: 99px; font-size: 13px; font-weight: 700; background: var(--amber-t); color: #78350f; align-items: center; }
 .chip.ok { background: var(--green-t); color: #14532d; }
 .chip.grey { background: var(--line); color: var(--mute); }
-.chip.urgent { background: #fee2e2; color: #7f1d1d; }
+.chip.urgent { background: var(--urgent-tint); color: var(--urgent-ink); }
+.chip.warn { background: var(--amber-t); color: var(--warn-ink); }
 .row { display: flex; align-items: center; gap: 12px; }
 .between { justify-content: space-between; }
 
@@ -48,8 +80,9 @@ small, .mute { color: var(--mute); font-size: 14px; }
 .field { display: grid; gap: 4px; }
 .label { font-size: 14px; font-weight: 700; }
 .input, .select { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid #94a3b8; border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; }
-.input[aria-invalid="true"], .select[aria-invalid="true"] { border-color: var(--red); border-width: 2px; }
-.err { color: #991b1b; font-size: 14px; font-weight: 600; }
+/* Problems with what someone typed are amber, not red: red is kept for SOS and urgent alerts. */
+.input[aria-invalid="true"], .select[aria-invalid="true"] { border-color: #b45309; border-width: 2px; }
+.err { color: var(--warn-ink); font-size: 14px; font-weight: 600; }
 .hint { color: var(--mute); font-size: 14px; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 8px; }
 legend { font-size: 14px; font-weight: 700; padding: 0; margin-bottom: 4px; }
@@ -78,7 +111,7 @@ legend { font-size: 14px; font-weight: 700; padding: 0; margin-bottom: 4px; }
 .driver-shell { --bg: #ffffff; --card: #ffffff; --ink: #0b1220; --mute: #334155; --line: #94a3b8; --tint: #e6f4f1; --teal: #0f766e; --teal-d: #0b4f4a;
   --amber-t: #fef3c7; --green-t: #dcfce7; --red: #b91c1c; width: 480px; max-width: 100%; min-height: 100vh; margin: 0 auto; background: var(--bg); color: var(--ink); display: flex; flex-direction: column; font-size: 18px; }
 .driver-shell.dark { --bg: #0b1220; --card: #111827; --ink: #f8fafc; --mute: #cbd5e1; --line: #64748b; --tint: #134e4a; --teal: #2dd4bf; --teal-d: #99f6e4;
-  --amber-t: #78350f; --green-t: #14532d; --red: #f87171; }
+  --amber-t: #78350f; --green-t: #14532d; --red: #f87171; --warn-ink: #fde68a; --ok-ink: #bbf7d0; --urgent-tint: #7f1d1d; --urgent-ink: #fecaca; --on-teal: #042f2e; }
 @media (min-width: 520px) { .driver-shell { box-shadow: 0 12px 40px rgba(15, 23, 42, 0.18); } }
 .driver-shell .app-header { background: var(--card); border-color: var(--line); color: var(--ink); }
 .driver-shell .app-header span, .driver-shell .app-header button { color: var(--ink); }
@@ -86,16 +119,17 @@ legend { font-size: 14px; font-weight: 700; padding: 0; margin-bottom: 4px; }
 .driver-shell .chip { background: var(--amber-t); color: var(--ink); border: 1px solid var(--line); }
 .driver-shell .chip.ok { background: var(--green-t); }
 .driver-shell .chip.grey { background: transparent; }
-.driver-shell .chip.urgent { background: #7f1d1d; color: #fff; }
+.driver-shell .chip.urgent { background: var(--urgent-tint); color: var(--urgent-ink); }
+.driver-shell .chip.warn { background: var(--amber-t); color: var(--warn-ink); border: 1px solid var(--line); }
 .driver-shell small, .driver-shell .mute, .driver-shell .hint { color: var(--mute); }
-.driver-shell .err { color: var(--red); }
+.driver-shell .err { color: var(--warn-ink); }
 .driver-shell .input { background: var(--card); color: var(--ink); border-color: var(--line); }
 .driver-shell button, .driver-shell .btn, .driver-shell .day-chip, .driver-shell .link-btn { min-height: 56px; font-size: 18px; }
 .driver-shell .btn { color: #fff; background: var(--teal); }
 .driver-shell.dark .btn { color: #042f2e; }
 .driver-shell .btn.alt { background: var(--tint); color: var(--ink); border: 2px solid var(--line); }
 .driver-shell .btn-xl { min-height: 76px; font-size: 24px; letter-spacing: 0.2px; }
-.driver-shell .btn-danger { background: transparent; color: var(--red); border: 3px solid var(--red); }
+.driver-shell .btn-danger, .driver-shell .btn.outline { background: transparent; color: var(--ink); border: 3px solid var(--line); }
 .driver-shell .day-chip { color: var(--ink); background: var(--card); border-color: var(--line); }
 .driver-shell .day-chip[aria-pressed="true"] { background: var(--teal); color: #fff; }
 .driver-shell.dark .day-chip[aria-pressed="true"] { color: #042f2e; }
@@ -133,7 +167,7 @@ legend { font-size: 14px; font-weight: 700; padding: 0; margin-bottom: 4px; }
 .feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .feed-item.unread { border-left: 6px solid var(--teal); }
 .feed-item.high { border-left: 6px solid var(--red); background: #fff1f2; }
-.badge { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; background: var(--red); color: #fff; font-size: 12px; font-weight: 700; }
+.badge { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; background: var(--teal); color: var(--on-teal); font-size: 12px; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .btn.sos .hold-bar { transition: none; } .leaflet-fade-anim .leaflet-popup, .leaflet-zoom-anim .leaflet-zoom-animated { transition: none !important; } }
 
 /* ---- Child handover: printable cards ---- */
@@ -145,3 +179,20 @@ legend { font-size: 14px; font-weight: 700; padding: 0; margin-bottom: 4px; }
   .no-print { display: none !important; }
 }
 .receiver-card { max-width: 380px; margin: 0 auto; }
+
+/* ---- Polish pass: tap targets, focus, loading, bottom navigation ---- */
+/* Anything you can press is at least 44px tall. Checkboxes and radios get their size from the label that wraps them. */
+button, select, summary, a.btn, [role="button"], input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) { min-height: 44px; }
+label.check, label.opt, .check { min-height: 44px; }
+input[type="checkbox"], input[type="radio"] { min-width: 22px; min-height: 22px; accent-color: var(--teal); }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.hero :focus-visible, .driver-shell.dark :focus-visible { outline-color: #fff; }
+.skeleton { background: linear-gradient(90deg, var(--line) 25%, color-mix(in srgb, var(--line) 55%, var(--card)) 50%, var(--line) 75%); background-size: 200% 100%; animation: skeleton-shimmer 1.4s ease-in-out infinite; border-radius: 10px; }
+@keyframes skeleton-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+.bottom-nav { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-top: 1px solid var(--line); background: var(--card); position: sticky; bottom: 0; z-index: 800; }
+.bottom-nav a { display: grid; justify-items: center; gap: 2px; padding: 8px 0 10px; min-height: 56px; font-size: 13px; color: var(--mute); text-decoration: none; position: relative; }
+.bottom-nav a[aria-current="page"] { color: var(--teal); font-weight: 700; box-shadow: inset 0 3px var(--teal); }
+.bottom-nav .nav-icon { font-size: 18px; line-height: 1; }
+.rider-shell:has(.trip-page) .bottom-nav { display: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

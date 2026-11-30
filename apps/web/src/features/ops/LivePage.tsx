@@ -7,6 +7,7 @@ import { api, ApiError, useApi } from "../../api";
 import { DemoBadge } from "../../components/DemoBadge";
 import { OpsLiveMap, type VehiclePosition } from "../../components/OpsLiveMap";
 import { routeColour } from "../../components/RoutesMap";
+import { PageSkeleton } from "../../components/ui";
 import { getSocket } from "../../socket";
 
 const ist = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
@@ -26,7 +27,7 @@ const STATUS_STYLE = {
 const VERDICT = {
   selected: { icon: "✔", text: "Chosen", cls: "text-green-800" },
   feasible: { icon: "○", text: "Could take it", cls: "text-slate-700" },
-  rejected: { icon: "✖", text: "Ruled out", cls: "text-red-800" },
+  rejected: { icon: "✖", text: "Ruled out", cls: "text-slate-700" },
 } as const;
 
 const btn = "min-h-11 rounded-lg px-4 font-semibold disabled:opacity-50";
@@ -91,8 +92,8 @@ export function LivePage() {
         </p>
       </div>
 
-      {error && <p role="alert" className="text-red-700">✖ {error.message}</p>}
-      {loading && !data && <p role="status">Loading…</p>}
+      {error && <p role="alert" className="err">⚠ {error.message}</p>}
+      {loading && !data && <PageSkeleton label="Loading live operations" cards={3} />}
 
       {data && (
         <>
@@ -163,7 +164,7 @@ export function LivePage() {
 
 function Count({ label, value, icon, alarm }: { label: string; value: number; icon: string; alarm?: boolean }) {
   return (
-    <li className={`rounded-lg border px-3 py-2 ${alarm ? "border-red-600 bg-red-50 text-red-900" : "border-slate-300 bg-white"}`}>
+    <li className={`rounded-lg border px-3 py-2 ${alarm ? "border-red-600 bg-red-50 text-red-900" : "border-ct-line bg-ct-card"}`}>
       <span aria-hidden="true">{icon} </span>
       <b className="text-lg">{value}</b> <span className="text-sm">{label}</span>
     </li>
@@ -199,7 +200,7 @@ function RoutesTable({ routes, positions, selected, onSelect, onCancel }: { rout
                   {p && r.started && <> <DemoBadge>Simulated</DemoBadge></>}
                 </td>
                 <td className="p-2">
-                  {r.cancellable && <button type="button" className="min-h-11 rounded border border-red-700 px-2 text-red-800" onClick={() => onCancel(r.routeId)}>Simulate cancellation</button>}
+                  {r.cancellable && <button type="button" className="min-h-11 rounded border border-ct-line px-2 text-ct-ink" onClick={() => onCancel(r.routeId)}>Simulate cancellation</button>}
                 </td>
               </tr>
             );
@@ -256,8 +257,8 @@ function CancelForm({ routes, initial, onDone }: { routes: LiveRouteView[]; init
           </label>
         </div>
       )}
-      {err && <p role="alert" className="text-red-700">✖ {err}</p>}
-      <div><button type="submit" disabled={busy || !routeId} className={`${btn} bg-red-700 text-white`}>{busy ? "Simulating…" : "Cancel this route and find a replacement"}</button></div>
+      {err && <p role="alert" className="err">⚠ {err}</p>}
+      <div><button type="submit" disabled={busy || !routeId} className={`${btn} bg-slate-800 text-white`}>{busy ? "Simulating…" : "Cancel this route and find a replacement"}</button></div>
     </form>
   );
 }
@@ -306,7 +307,7 @@ function IncidentForm({ routes, onDone }: { routes: LiveRouteView[]; onDone: (me
       <label className="text-sm font-medium">Details (optional)
         <textarea className={`${input} min-h-20`} value={detail} maxLength={500} onChange={(e) => setDetail(e.target.value)} />
       </label>
-      {err && <p role="alert" className="text-red-700">✖ {err}</p>}
+      {err && <p role="alert" className="err">⚠ {err}</p>}
       <div><button type="submit" disabled={busy || title.trim().length < 3} className={`${btn} bg-teal-800 text-white`}>{busy ? "Opening…" : "Open incident"}</button></div>
     </form>
   );
@@ -347,7 +348,7 @@ function IncidentCard({ incident: i, onChanged }: { incident: IncidentView; onCh
               <span>{dir(a.direction)}, {to12(a.windowStart)} to {to12(a.windowEnd)}</span>
               <span>· {a.stateLabel}</span>
               <span>· Driver: {a.driverName ?? "none confirmed"}</span>
-              {a.needsAttention && <span className="font-semibold text-red-800">⚠ Needs attention</span>}
+              {a.needsAttention && <span className="font-semibold text-ct-warn-ink">⚠ Needs attention</span>}
             </li>
           ))}
         </ul>
@@ -370,7 +371,7 @@ function IncidentCard({ incident: i, onChanged }: { incident: IncidentView; onCh
 
       <p className="rounded bg-white/70 p-2 text-sm"><b>Next:</b> {i.nextAction}</p>
       {i.status === "closed" && <p className="text-sm">Outcome: <b>{i.remedy ? REMEDY_LABELS[i.remedy] : ""}</b>. {i.closeNote}</p>}
-      {err && <p role="alert" className="text-red-700">✖ {err}</p>}
+      {err && <p role="alert" className="err">⚠ {err}</p>}
 
       {i.status !== "closed" && (
         <div className="flex flex-wrap gap-2">
@@ -387,7 +388,7 @@ function IncidentCard({ incident: i, onChanged }: { incident: IncidentView; onCh
     <article className={`rounded-lg border-2 p-3 ${st.box}`} aria-label={`${i.statusLabel}: ${i.title}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className={`rounded px-2 py-0.5 text-xs font-bold uppercase ${st.chip}`}><span aria-hidden="true">{st.icon} </span>{i.statusLabel}</span>
-        {i.severity === "high" && <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-bold text-red-900">⚠ High</span>}
+        {i.severity === "high" && <span className="rounded bg-ct-amber-tint px-2 py-0.5 text-xs font-bold text-ct-warn-ink">⚠ High</span>}
         <span className="text-xs text-slate-700">{i.kindLabel} · {i.source === "ops_simulated" ? "Simulated by ops" : i.source === "ops_manual" ? "Opened by ops" : "Reported by driver"} · {ist(i.createdAt)} IST</span>
         {i.source === "ops_simulated" && <DemoBadge>Simulated</DemoBadge>}
       </div>
@@ -447,7 +448,7 @@ function ReissueForm({ tripId, onDone }: { tripId: string; onDone: () => void })
       <label className="text-sm font-medium">Why are you reissuing the codes?
         <input className={input} value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
       </label>
-      {err && <p role="alert" className="text-red-700">✖ {err}</p>}
+      {err && <p role="alert" className="err">⚠ {err}</p>}
       <div><button type="submit" disabled={busy || reason.trim().length < 3} className={`${btn} border border-teal-800 text-teal-900`}>{busy ? "Sending…" : "Reissue codes"}</button></div>
     </form>
   );
@@ -481,7 +482,7 @@ function CloseForm({ id, unresolved, onDone }: { id: string; unresolved: boolean
       <label className="text-sm font-medium">Note
         <textarea className={`${input} min-h-20`} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
       </label>
-      {err && <p role="alert" className="text-red-700">✖ {err}</p>}
+      {err && <p role="alert" className="err">⚠ {err}</p>}
       <div><button type="submit" disabled={busy || note.trim().length < 3} className={`${btn} bg-slate-800 text-white`}>{busy ? "Closing…" : "Close with this outcome"}</button></div>
     </form>
   );

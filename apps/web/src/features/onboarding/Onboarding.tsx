@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import type { DraftView, PathKind } from "@rasta/shared";
 import { api, ApiError, useApi } from "../../api";
 import { useAuth } from "../../auth";
+import { PageSkeleton } from "../../components/ui";
 import { AddressStep } from "./steps/Address";
 import { ConsentPayStep } from "./steps/ConsentPay";
 import { GuardiansStepScreen, SchoolAboutStep, SchoolScheduleStep, SchoolServiceStep } from "./steps/school";
@@ -21,8 +22,8 @@ export function Onboarding() {
   const [choosing, setChoosing] = useState<boolean | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
 
-  if (info.loading && !info.data) return <p className="rider-main" role="status">Loading…</p>;
-  if (info.error || !info.data || !user) return <p className="rider-main" role="alert">✖ {info.error?.message ?? "Could not load onboarding."}</p>;
+  if (info.loading && !info.data) return <PageSkeleton className="rider-main" label="Loading" cards={2} />;
+  if (info.error || !info.data || !user) return <p className="rider-main" role="alert">⚠ {info.error?.message ?? "Could not load onboarding."}</p>;
 
   const serverDraft = info.data.draft?.status === "in_progress" ? info.data.draft : null;
   const draft = draftOverride === undefined ? serverDraft : draftOverride;
@@ -85,7 +86,7 @@ function PathChoice({ info, draft, error, onPick, onResume }: { info: Onboarding
       </div>
       <main className="rider-main">
         <p className="mute">Set it up once, in about 3 to 4 minutes. We'll prepare your trips in advance.</p>
-        {error && <p className="card" role="alert" style={{ background: "#FEE2E2", color: "#7F1D1D" }}>✖ {error}</p>}
+        {error && <p className="card" role="alert" style={{ background: "var(--amber-t)", color: "var(--warn-ink)" }}>⚠ {error}</p>}
         {draft && (
           <button type="button" className="card opt sel" style={{ textAlign: "left", font: "inherit" }} onClick={onResume}>
             <h2>Continue where you left off</h2>

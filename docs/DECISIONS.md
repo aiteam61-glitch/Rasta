@@ -87,3 +87,13 @@ Choices made where the PRD is silent or leaves room. Each is something to confir
 - **Waitlist order is by request time, oldest first,** and is shown. No one is promised a seat or a date, and the screen says so.
 - **The seeded waitlist adds three parent accounts** (fictitious) to the demo role switcher, noted as waitlisted.
 - **Malformed request bodies now return 400**, not 500 (found while testing the assumptions form).
+
+## UI polish pass
+- **Design tokens live in Tailwind v4's CSS-first theme.** Tailwind 4 has no `tailwind.config.js`; `@theme inline` in `apps/web/src/index.css` maps the Calm Trust palette (`ct-teal`, `ct-amber`, `ct-green`, `ct-urgent`, `ct-ink`, `ct-line` and the rest) onto runtime CSS variables. Because they point at variables, the driver's dark mode re-themes every `bg-ct-*` class for free.
+- **Red means SOS or urgent, and nothing else.** It is used for the SOS button, unresolved incidents, a locked or escalated handover, trips with no driver, and high-priority alerts. Errors, validation messages, "loses money", payment failed, no-show and "documents need attention" are amber or neutral. The ops alerts box is red only when it holds an alert.
+- **Every status is an icon and words.** `StatusChip` requires a label and has a default icon per tone; `Timeline` adds a Done / Now / Next word beside each marker.
+- **A disabled button has to say why.** `Button` accepts `whyDisabled` and prints it under the button. A control that cannot be pressed for no stated reason would be a dead button.
+- **Tabs that lead nowhere were left out.** The mockups' Safety, Earnings, Plan and Profile tabs have no screens, so the rider bar is Today, Alerts, Billing and Family, and the driver app has no bottom bar. School and employer admin sign-ins are explained, not offered as buttons.
+- **Tap targets of 44px are enforced globally** (every button, select, summary and text input), and the driver app keeps its 56px minimum. Focus is a 3px amber ring everywhere (white on teal and on the dark theme).
+- **Loading is a skeleton, empty is a sentence.** `PageSkeleton` announces one "Loading…" to a screen reader and respects reduced motion; `EmptyState` says what the area is, why it is empty and what to do.
+- **The logo is `apps/web/public/logo.svg`,** used in the top bar, the login screen and as the favicon.

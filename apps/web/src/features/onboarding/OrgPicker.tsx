@@ -82,7 +82,7 @@ export function OrgPicker({ type, value, onChange, label, placeholder, error, de
           </div>
           <button type="button" className="link-btn" onClick={() => { onChange(null); setQuery(""); setResults([]); setSearched(false); }}>Change</button>
         </div>
-        {error && <span className="err" role="alert">✖ {error}</span>}
+        {error && <span className="err" role="alert">⚠ {error}</span>}
       </div>
     );
   }

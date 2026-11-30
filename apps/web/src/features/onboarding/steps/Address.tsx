@@ -163,7 +163,7 @@ export function AddressStep({ ctx, title }: { ctx: StepCtx; title: string }) {
           <h2>{place.label}</h2>
           <p>{place.address}</p>
           {outside ? (
-            <p className="chip urgent" role="status">✖ Outside our pilot area</p>
+            <p className="chip warn" role="status">⚠ Outside our pilot area</p>
           ) : (
             <p className="chip ok" role="status">✔ Inside our pilot area</p>
           )}

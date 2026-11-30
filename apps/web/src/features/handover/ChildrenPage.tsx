@@ -6,6 +6,7 @@ import {
 } from "@rasta/shared";
 import { api, ApiError, useApi } from "../../api";
 import { DemoBadge } from "../../components/DemoBadge";
+import { Button, Card, EmptyState, PageSkeleton } from "../../components/ui";
 import { photoToDataUrl } from "./photo";
 
 const placeholder = (photo: string | null) => !photo || photo.startsWith("data:image/svg");
@@ -16,8 +17,8 @@ export function ChildrenPage() {
   const { data, error, loading } = useApi<{ children: ChildProfileView[] }>("/api/rider/children", version);
   const reload = () => setVersion((v) => v + 1);
 
-  if (loading && !data) return <p className="rider-main" role="status">Loading…</p>;
-  if (error || !data) return <p className="rider-main" role="alert">✖ {error?.message ?? "Could not load your children."}</p>;
+  if (loading && !data) return <PageSkeleton className="rider-main" label="Loading your children" cards={2} />;
+  if (error || !data) return <Card variant="notice" className="m-4" role="alert" title="Something did not load"><p>{error?.message ?? "Could not load your children."}</p><Button variant="alt" onClick={reload}>Try again</Button></Card>;
   return (
     <section className="rider-main" aria-labelledby="kids-h">
       <div className="row between">
@@ -25,7 +26,7 @@ export function ChildrenPage() {
         <Link className="link-btn" to="/rider/today">Today</Link>
       </div>
       <p className="mute">Decide who may receive each child at home, and in what order we call them if nobody answers the door. <DemoBadge>Demo</DemoBadge> Codes go to a simulated SMS panel and photos are not checked by a real service.</p>
-      {data.children.length === 0 && <p className="card">No children on this account. Handover settings appear here for a child riding to school.</p>}
+      {data.children.length === 0 && <EmptyState icon="👪" title="No children on this account">Handover settings, guardians and ID cards appear here for a child who rides to school. Adults travelling to work do not need them.</EmptyState>}
       {data.children.map((c) => <ChildCard key={c.riderId} child={c} onChanged={reload} />)}
     </section>
   );
@@ -101,7 +102,7 @@ function ChildCard({ child, onChanged }: { child: ChildProfileView; onChanged: (
                     {placeholder(g.photo) && <small>Placeholder photo <DemoBadge>Demo</DemoBadge></small>}
                   </div>
                 </div>
-                <span className={g.authorisedHandover ? "chip ok" : "chip urgent"}>{g.authorisedHandover ? "✔ May receive" : "✖ Not authorised"}</span>
+                <span className={g.authorisedHandover ? "chip ok" : "chip grey"}>{g.authorisedHandover ? "✔ May receive" : "✖ Not authorised"}</span>
               </div>
               <div className="chips">
                 <button type="button" className="link-btn" disabled={i === 0} aria-label={`Move ${g.name} up`} onClick={() => void move(i, -1)}>▲ Up</button>
@@ -140,7 +141,7 @@ function IdCard({ riderId }: { riderId: string }) {
   return (
     <div style={{ display: "grid", gap: 8 }}>
       <button type="button" className="btn alt" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide ID card" : "Show ID card (QR code)"}</button>
-      {err && <p className="err" role="alert">✖ {err}</p>}
+      {err && <p className="err" role="alert">⚠ {err}</p>}
       {open && card && (
         <div className="card print-area" role="group" aria-label={`ID card for ${card.name}`} style={{ alignItems: "center", textAlign: "center" }}>
           <p style={{ fontWeight: 700, fontSize: 20 }}>{card.name}</p>
@@ -201,7 +202,7 @@ function GuardianForm({ childId, guardian, onDone, onCancel }: { childId: string
         <input type="checkbox" checked={authorised} onChange={(e) => setAuthorised(e.target.checked)} />
         <span>May receive the child at home</span>
       </label>
-      {err && <p className="err" role="alert">✖ {err}</p>}
+      {err && <p className="err" role="alert">⚠ {err}</p>}
       <button type="submit" className="btn" disabled={busy || name.trim().length < 2}>{busy ? "Saving…" : editing ? "Save changes" : "Add guardian"}</button>
       {onCancel && <button type="button" className="btn alt" onClick={onCancel}>Cancel</button>}
     </form>

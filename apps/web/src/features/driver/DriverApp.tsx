@@ -6,7 +6,8 @@ import {
 import { api, ApiError, useApi } from "../../api";
 import { DemoBadge } from "../../components/DemoBadge";
 import { getSocket } from "../../socket";
-import { STATE_ICON, stateChipClass } from "../rider/labels";
+import { Button, Card, EmptyState, PageSkeleton, StatusChip, Timeline, type TimelineItem } from "../../components/ui";
+import { TripChip } from "../rider/TripChip";
 import { HandoverPanel } from "./HandoverPanel";
 import { ScanBox } from "./ScanBox";
 
@@ -49,8 +50,8 @@ export function DriverApp() {
     };
   }, [refresh]);
 
-  if (routes.loading && !data) return <p className="driver-main" role="status">Loading your routes…</p>;
-  if (routes.error || !data) return <p className="driver-main" role="alert">✖ {routes.error?.message ?? "Could not load your routes."}</p>;
+  if (routes.loading && !data) return <PageSkeleton className="driver-main" label="Loading your routes" cards={2} />;
+  if (routes.error || !data) return <Card variant="notice" className="m-4" role="alert" title="We could not load your routes"><p>{routes.error?.message ?? "Check your signal and try again."}</p><Button variant="alt" onClick={routes.reload}>Try again</Button></Card>;
 
   const today = data.routes.filter((r) => r.pickupDate === data.today);
   const upcoming = data.routes.filter((r) => r.pickupDate > data.today);
@@ -66,18 +67,14 @@ export function DriverApp() {
       </div>
 
       {d && !d.eligibility.eligible && (
-        <section className="card" role="alert" style={{ borderColor: "var(--red)" }}>
-          <h2>✖ You can't be assigned routes right now</h2>
+        <Card variant="notice" role="alert" title="You can't be assigned routes right now" aside={<StatusChip tone="warn" label="Needs attention" />}>
           {d.eligibility.reasons.map((r) => <p key={r}>{r}</p>)}
-          <p className="mute">Talk to operations to fix this.</p>
-        </section>
+          <p>Talk to operations to fix this.</p>
+        </Card>
       )}
 
       {data.routes.length === 0 && (
-        <section className="card">
-          <h2>No route assigned yet</h2>
-          <p>Routes appear here after operations runs the planner. Nothing is assigned to you for today.</p>
-        </section>
+        <EmptyState icon="🛣️" title="No route assigned yet">Routes appear here after operations runs the planner. Nothing is assigned to you for today, so there is nothing to do right now.</EmptyState>
       )}
 
       {today.length > 1 && (
@@ -148,14 +145,13 @@ function RouteSection({ route, onChanged }: { route: DriverRouteView; onChanged:
     <>
       <div className="row between">
         <h2>{route.direction === "outbound" ? "Outbound" : "Return"} · {route.stops.filter((s) => s.kind === "home").length} stop{route.stops.filter((s) => s.kind === "home").length === 1 ? "" : "s"}</h2>
-        <span className={route.completed ? "chip ok" : route.started ? "chip" : "chip grey"}>{route.completed ? "✔ Complete" : route.started ? "➜ Under way" : "◷ Not started"}</span>
+        <StatusChip tone={route.completed ? "ok" : route.started ? "progress" : "neutral"} label={route.completed ? "Complete" : route.started ? "Under way" : "Not started"} />
       </div>
 
       {route.completed ? (
-        <section className="card" role="status">
-          <h2>✔ Route complete</h2>
+        <Card variant="tint" role="status" title="Route complete" aside={<StatusChip tone="ok" label="Done" />}>
           <p>Every rider on this route is done. Your location is no longer being shared.</p>
-        </section>
+        </Card>
       ) : (
         route.next && <NextStopCard route={route} next={route.next} busy={busy} error={error} run={run} onChanged={onChanged} />
       )}
@@ -166,7 +162,7 @@ function RouteSection({ route, onChanged }: { route: DriverRouteView; onChanged:
       {!route.completed && route.status !== "cancelled" && (
         <section className="card" aria-label="Can't do this trip">
           {!cantDoOpen ? (
-            <button type="button" className="btn btn-danger" onClick={() => setCantDoOpen(true)}>Can't do this trip</button>
+            <Button variant="outline" onClick={() => setCantDoOpen(true)}>Can't do this trip</Button>
           ) : (
             <CantDoPanel busy={busy} onCancel={() => setCantDoOpen(false)} onConfirm={(reason, note) => run({ action: "cant_do", reason, ...(note ? { note } : {}) })} error={error} />
           )}
@@ -201,29 +197,24 @@ function NextStopCard({ route, next, busy, error, run, onChanged }: { route: Dri
       {primary && unverified.length > 0 ? (
         <p role="status" className="prompt">🔒 Verify the handover for {unverified.map((r) => r.firstName).join(" and ")} to continue. {primary.label} is held until then.</p>
       ) : primary ? (
-        <button
-          type="button"
-          className="btn btn-xl"
-          disabled={busy}
-          onClick={() => run(primary.action === "start" ? { action: "start" } : { action: primary.action, tripIds: primary.tripIds })}
-        >
-          {busy ? "Saving…" : primary.label}
-        </button>
+        <Button className="btn-xl" loading={busy} onClick={() => run(primary.action === "start" ? { action: "start" } : { action: primary.action, tripIds: primary.tripIds })}>
+          {primary.label}
+        </Button>
       ) : (
         !route.started && route.startBlockedReason && <p role="status" className="mute">{route.startBlockedReason}</p>
       )}
-      {error && <p className="err" role="alert">✖ {error}</p>}
+      {error && <p className="err" role="alert">⚠ {error}</p>}
       {primary?.action === "board" && <ScanBox routeId={route.id} onBoarded={onChanged} />}
 
       {next.noShow.map((r) =>
         confirmNoShow === r.tripId ? (
           <div key={r.tripId} className="card" role="group" aria-label={`Confirm no-show for ${r.firstName}`}>
             <p>Mark <strong>{r.firstName}</strong> as a no-show? Their family is told.</p>
-            <button type="button" className="btn btn-danger" disabled={busy} onClick={() => { setConfirmNoShow(null); run({ action: "no_show", tripIds: [r.tripId] }); }}>Yes, {r.firstName} is a no-show</button>
-            <button type="button" className="btn alt" onClick={() => setConfirmNoShow(null)}>Keep waiting</button>
+            <Button variant="outline" disabled={busy} onClick={() => { setConfirmNoShow(null); run({ action: "no_show", tripIds: [r.tripId] }); }}>Yes, {r.firstName} is a no-show</Button>
+            <Button variant="alt" onClick={() => setConfirmNoShow(null)}>Keep waiting</Button>
           </div>
         ) : (
-          <button key={r.tripId} type="button" className="btn alt" disabled={busy} onClick={() => setConfirmNoShow(r.tripId)}>{r.firstName} didn't show up</button>
+          <Button key={r.tripId} variant="alt" disabled={busy} onClick={() => setConfirmNoShow(r.tripId)}>{r.firstName} didn't show up</Button>
         ),
       )}
     </section>
@@ -279,41 +270,39 @@ function LocationPanel({ route, deviceLoc }: { route: DriverRouteView; deviceLoc
       ) : (
         <p role="status">No location yet. Share this device's location below, or run the simulator <DemoBadge>Demo</DemoBadge></p>
       )}
-      <button type="button" className="btn alt" aria-pressed={sharing} onClick={() => {
+      <Button variant="alt" aria-pressed={sharing} onClick={() => {
         setStatus(null);
         if (!sharing && !("geolocation" in navigator)) return setStatus("This browser can't share its location.");
         setSharing((s) => !s);
       }}>
         {sharing ? "Stop sharing this device's location" : "Share this device's location"}
-      </button>
-      {status && <p className="err" role="alert">✖ {status}</p>}
+      </Button>
+      {status && <p className="err" role="alert">⚠ {status}</p>}
       <p className="mute">Your location is shared only while this route is under way, and only with the riders on it and operations.</p>
     </section>
   );
 }
 
 function StopList({ route }: { route: DriverRouteView }) {
+  const items: TimelineItem[] = route.stops.map((s: DriverStopView) => {
+    const isNext = route.next?.stopSeq === s.seq && route.started && !route.completed;
+    return {
+      key: String(s.seq),
+      state: s.done ? "done" : isNext ? "now" : "next",
+      label: (
+        <>
+          {s.stopType === "pickup" ? "Pick up" : "Drop off"}: {s.kind === "destination" ? s.label : s.riders.map((r) => r.firstName).join(", ")}
+          <span className="mt-1 flex flex-wrap gap-1.5">{s.riders.map((r) => <TripChip key={r.tripId} state={r.state} label={`${r.firstName}: ${r.stateLabel}`} />)}</span>
+        </>
+      ),
+      detail: `${s.address}${s.gateNote ? ` · ${s.gateNote}` : ""}`,
+      aside: <StatusChip tone={s.done ? "ok" : "neutral"} icon={s.done ? "✔" : "◷"} label={s.done ? "Done" : clock(s.plannedTime)} />,
+    };
+  });
   return (
-    <section className="card" aria-label="All stops">
-      <h2>All stops</h2>
-      <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
-        {route.stops.map((s: DriverStopView) => {
-          const isNext = route.next?.stopSeq === s.seq && route.started && !route.completed;
-          return (
-            <li key={s.seq} style={{ borderTop: "1px solid var(--line)", paddingTop: 10, fontWeight: isNext ? 700 : 400 }}>
-              <div className="row between">
-                <span>{s.done ? "✔" : isNext ? "●" : "○"} {s.stopType === "pickup" ? "Pick up" : "Drop off"}: {s.kind === "destination" ? s.label : s.riders.map((r) => r.firstName).join(", ")}</span>
-                <span className="mute">{clock(s.plannedTime)}</span>
-              </div>
-              <small>{s.address}{s.gateNote ? ` · ${s.gateNote}` : ""}</small>
-              <div className="chips" style={{ marginTop: 4 }}>
-                {s.riders.map((r) => <span key={r.tripId} className={stateChipClass(r.state)}>{STATE_ICON[r.state]} {r.firstName}: {r.stateLabel}</span>)}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
+    <Card aria-label="All stops" title="All stops">
+      <Timeline items={items} label="Stops on this route" />
+    </Card>
   );
 }
 
@@ -335,9 +324,9 @@ function CantDoPanel({ busy, error, onCancel, onConfirm }: { busy: boolean; erro
         <span className="label">Anything operations should know (optional)</span>
         <input className="input" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
-      {(problem || error) && <p className="err" role="alert">✖ {problem ?? error}</p>}
-      <button type="button" className="btn btn-danger" disabled={busy} onClick={() => (reason ? onConfirm(reason, note.trim()) : setProblem("Pick a reason first"))}>{busy ? "Saving…" : "Confirm: I can't do this trip"}</button>
-      <button type="button" className="btn alt" onClick={onCancel}>Go back</button>
+      {(problem || error) && <p className="err" role="alert">⚠ {problem ?? error}</p>}
+      <Button variant="outline" loading={busy} onClick={() => (reason ? onConfirm(reason, note.trim()) : setProblem("Pick a reason first"))}>Confirm: I can't do this trip</Button>
+      <Button variant="alt" onClick={onCancel}>Go back</Button>
     </div>
   );
 }

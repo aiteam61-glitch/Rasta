@@ -5,6 +5,8 @@ import { api, ApiError, useApi } from "../../api";
 import { DemoBadge } from "../../components/DemoBadge";
 import { HoldToConfirm } from "../../components/HoldToConfirm";
 import { LiveMap } from "../../components/LiveMap";
+import { Card, PageSkeleton, StatusChip, Timeline, type TimelineItem } from "../../components/ui";
+import { TripChip } from "../rider/TripChip";
 import { getSocket } from "../../socket";
 import { lastUpdated } from "./format";
 
@@ -19,7 +21,7 @@ const newKey = () => (typeof crypto.randomUUID === "function" ? crypto.randomUUI
 export function TripPage() {
   const { id = "" } = useParams();
   const [version, setVersion] = useState(0);
-  const { data: live, error, loading } = useApi<TripLiveView>(`/api/rider/trips/${encodeURIComponent(id)}/live`, version);
+  const { data: live, error } = useApi<TripLiveView>(`/api/rider/trips/${encodeURIComponent(id)}/live`, version);
   const [pushed, setPushed] = useState<TripLocationEvent | null>(null);
   const [now, setNow] = useState(() => Date.now());
   // Short screens start with the map showing; the sheet still carries the status and ETA, and one tap opens the rest.
@@ -63,7 +65,7 @@ export function TripPage() {
     );
   }
   if (!live) {
-    return error ? <p className="rider-main" role="alert">✖ {error.message}</p> : <p className="rider-main" role="status">{loading ? "Loading your ride…" : ""}</p>;
+    return error ? <Card variant="notice" className="m-4" role="alert" title="We could not load your ride"><p>{error.message}</p></Card> : <PageSkeleton className="rider-main" label="Loading your ride" cards={2} />;
   }
 
   return (
@@ -85,7 +87,7 @@ export function TripPage() {
             <h1 className="sheet-title">{live.riderFirstName}'s ride</h1>
             <p className="mute">{live.direction === "outbound" ? "Outbound" : "Return"} · {live.stateLabel}</p>
           </div>
-          {live.active && eta !== null ? <span className="chip" aria-label={`About ${eta} minutes away`}>⏱ {eta} min</span> : <span className="chip grey">{live.stateLabel}</span>}
+          {live.active && eta !== null ? <StatusChip tone="progress" icon="⏱" label={`${eta} min away`} /> : <TripChip state={live.state} label={live.stateLabel} />}
         </div>
 
         {live.active && (
@@ -109,7 +111,7 @@ export function TripPage() {
                 </div>
                 <DemoBadge>Photo placeholder</DemoBadge>
               </div>
-              <p className={`chip ${live.driver.verification.approved ? "ok" : "urgent"}`}>
+              <p className={`chip ${live.driver.verification.approved ? "ok" : "warn"}`}>
                 {live.driver.verification.approved ? "✔" : "⚠"} {live.driver.verification.label} <DemoBadge>Demo</DemoBadge>
               </p>
               <small>{live.driver.verification.detail}</small>
@@ -123,17 +125,17 @@ export function TripPage() {
             <p className="card">Your driver and vehicle appear here once the ride is confirmed. <small>Nothing is confirmed until then.</small></p>
           )}
 
-          <ul className="steps card" aria-label="Progress of the ride">
-            {live.timeline.map((s) => (
-              <li key={s.key} className={s.done ? "done" : s.current ? "now" : ""} aria-current={s.current ? "step" : undefined}>
-                <span>
-                  <b>{s.done ? "✔ " : s.current ? "● " : "○ "}{s.label}</b>
-                  <br />
-                  <small>{s.at ? `${clock(s.at)} · done` : s.current ? `${s.detail ?? "Happening now"} · now` : "Not yet"}</small>
-                </span>
-              </li>
-            ))}
-          </ul>
+          <Card>
+            <Timeline
+              label="Progress of the ride"
+              items={live.timeline.map((s): TimelineItem => ({
+                key: s.key,
+                label: s.label,
+                state: s.done ? "done" : s.current ? "now" : "next",
+                detail: s.at ? `${clock(s.at)} · done` : s.current ? `${s.detail ?? "Happening now"} · now` : "Not yet",
+              }))}
+            />
+          </Card>
 
           <SosControl live={live} />
         </div>
@@ -173,7 +175,7 @@ function SosControl({ live }: { live: TripLiveView }) {
           </small>
         </>
       )}
-      {state.kind === "error" && <p role="alert" className="notice">✖ {state.message}</p>}
+      {state.kind === "error" && <p role="alert" className="notice">⚠ {state.message}</p>}
     </div>
   );
 }

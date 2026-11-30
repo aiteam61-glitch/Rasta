@@ -5,6 +5,7 @@ import { api, ApiError } from "../api";
 import { useAuth } from "../auth";
 import { closeSocket } from "../socket";
 import { DemoBadge } from "../components/DemoBadge";
+import { Button, Card, Logo, PageSkeleton } from "../components/ui";
 
 export function Login() {
   const { user, refresh } = useAuth();
@@ -63,26 +64,28 @@ export function Login() {
     });
 
   const byRole = (role: Role) => users.filter((u) => u.role === role);
-  const input = "mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3";
+  const input = "mt-1 block min-h-12 w-full rounded-xl border border-ct-line bg-ct-card px-3 text-ct-ink";
 
   return (
-    <main className="mx-auto max-w-2xl p-6">
-      <h1 className="text-2xl font-semibold text-teal-800">Rasta</h1>
-      <p className="mt-1 text-slate-600">Your daily commute, planned in advance.</p>
+    <main className="mx-auto max-w-2xl p-5 md:p-8">
+      <header className="grid justify-items-start gap-3">
+        <Logo size={56} wordmark={false} />
+        <div>
+          <h1 className="text-3xl font-bold text-ct-teal-dark">Rasta</h1>
+          <p className="mt-1 text-ct-mute">Your daily commute, planned in advance.</p>
+        </div>
+      </header>
 
-      <div className="mt-6 rounded-lg border border-amber-300 bg-amber-50 p-4">
-        <p className="font-medium"><DemoBadge /> Demo sign-in</p>
-        <p className="mt-1 text-sm text-slate-700">
-          No SMS is sent and nothing here verifies a real identity. Sign in with any seeded phone number and the fixed code, or pick a seeded user below.
-        </p>
-      </div>
+      <Card variant="notice" className="mt-6">
+        <p className="font-bold"><DemoBadge /> Demo sign-in</p>
+        <p className="text-sm">No SMS is sent and nothing here verifies a real identity. Sign in with any seeded phone number and the fixed code, or pick a seeded user below.</p>
+      </Card>
 
-      {user && <p className="mt-4 text-sm" role="status">Signed in as {user.name}. Pick another user below to switch.</p>}
-      {formError && <p role="alert" className="mt-4 text-red-700">✖ {formError}</p>}
+      {user && <p className="mt-4 text-sm" role="status">✔ Signed in as {user.name}. Pick another user below to switch.</p>}
+      {formError && <p role="alert" className="err mt-4">⚠ {formError}</p>}
 
-      <section className="mt-6" aria-labelledby="phone-h">
-        <h2 id="phone-h" className="text-lg font-semibold">Phone and code <DemoBadge /></h2>
-        <form onSubmit={codeSent ? verify : requestCode} className="mt-2 space-y-3">
+      <Card className="mt-6" title={<>Phone and code <DemoBadge /></>}>
+        <form onSubmit={codeSent ? verify : requestCode} className="grid gap-3">
           <label className="block text-sm font-medium">
             Mobile number
             <input className={input} inputMode="tel" autoComplete="tel" placeholder="e.g. 90000 10001" value={phone} onChange={(e) => { setPhone(e.target.value); setCodeSent(null); }} required />
@@ -91,40 +94,43 @@ export function Login() {
             <label className="block text-sm font-medium">
               6-digit code
               <input className={input} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" value={code} onChange={(e) => setCode(e.target.value)} required />
-              <span className="mt-1 block text-sm font-normal text-slate-600"><DemoBadge /> {codeSent}</span>
+              <span className="mt-1 block text-sm font-normal text-ct-mute"><DemoBadge /> {codeSent}</span>
             </label>
           )}
-          <button type="submit" disabled={busy} className="min-h-11 rounded-lg bg-teal-800 px-4 text-white disabled:opacity-50">
-            {codeSent ? "Verify and sign in" : "Send code"}
-          </button>
+          <Button type="submit" loading={busy} loadingLabel="One moment…">{codeSent ? "Verify and sign in" : "Send code"}</Button>
         </form>
-      </section>
+      </Card>
 
       <section className="mt-8" aria-labelledby="switch-h">
-        <h2 id="switch-h" className="text-lg font-semibold">Role switcher <DemoBadge /></h2>
-        {usersError && <p role="alert" className="text-red-700">✖ {usersError} Is the server running?</p>}
+        <h2 id="switch-h" className="text-lg font-bold">Role switcher <DemoBadge /></h2>
+        {usersError && <p role="alert" className="err">⚠ {usersError} Is the server running?</p>}
+        {users.length === 0 && !usersError && <div className="mt-3"><PageSkeleton label="Loading the demo users" cards={2} /></div>}
         {ROLES.map((role) => {
           const group = byRole(role);
           if (group.length === 0) return null;
           const area = ROLE_HOME_AREA[role];
           return (
-            <div key={role} className="mt-4">
-              <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{ROLE_LABELS[role]}{!area && " · no screens in this build"}</h3>
-              <ul className="mt-1 space-y-2">
-                {group.map((u) => (
-                  <li key={u.id}>
-                    <button
-                      type="button"
-                      disabled={busy || !area}
-                      onClick={() => switchTo(u.id)}
-                      className="flex min-h-11 w-full flex-col items-start rounded-lg border border-slate-300 bg-white px-4 py-2 text-left hover:border-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <span className="font-medium">{u.name}</span>
-                      <span className="text-sm text-slate-600">{u.note} · {u.phone}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+            <div key={role} className="mt-5">
+              <h3 className="text-sm font-bold uppercase tracking-wide text-ct-mute">{ROLE_LABELS[role]}</h3>
+              {!area ? (
+                <p className="mt-1 text-sm text-ct-mute">The {ROLE_LABELS[role].toLowerCase()} portal comes in a later build, so there is nothing to sign in to yet. ({group.map((u) => u.name).join(", ")})</p>
+              ) : (
+                <ul className="mt-1 grid gap-2">
+                  {group.map((u) => (
+                    <li key={u.id}>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => switchTo(u.id)}
+                        className="flex min-h-12 w-full flex-col items-start rounded-xl border border-ct-line bg-ct-card px-4 py-2 text-left hover:border-ct-teal disabled:cursor-wait disabled:opacity-60"
+                      >
+                        <span className="font-bold">{u.name}</span>
+                        <span className="text-sm text-ct-mute">{u.note} · {u.phone}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           );
         })}

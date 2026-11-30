@@ -2,7 +2,9 @@ import { useState } from "react";
 import type { Direction, SkipResult, TripView } from "@rasta/shared";
 import { api, ApiError } from "../../api";
 import { rupees, shortDate, to12, weekdayShort } from "../onboarding/ui";
-import { STATE_ICON, directionLabel, stateChipClass } from "./labels";
+import { Button, StatusChip } from "../../components/ui";
+import { directionLabel } from "./labels";
+import { TripChip } from "./TripChip";
 
 export type SkippableTrip = Pick<TripView, "id" | "state" | "stateLabel" | "skip" | "creditPaise"> & { assignment?: TripView["assignment"] };
 
@@ -51,28 +53,28 @@ export function TripRow({ direction, riderKind, windowStart, windowEnd, date, no
           </p>
           <small>{to12(windowStart)} to {to12(windowEnd)} pickup{note ? ` · ${note}` : ""}</small>
         </div>
-        {trip ? <span className={stateChipClass(trip.state)}>{STATE_ICON[trip.state]} {trip.stateLabel}</span> : <span className="chip grey">◷ Not created yet</span>}
+        {trip ? <TripChip state={trip.state} label={trip.stateLabel} /> : <StatusChip tone="neutral" label="Not created yet" />}
       </div>
 
       {trip?.assignment && (
         <small>Driver {trip.assignment.driverName}, {trip.assignment.vehicleType} {trip.assignment.registration} <span className="chip grey" style={{ padding: "1px 8px" }}>Demo record</span></small>
       )}
       {trip?.skip.allowed && !confirming && (
-        <button type="button" className="btn alt" style={{ minHeight: 44, padding: 10 }} onClick={() => setConfirming(true)}>Skip this ride</button>
+        <Button variant="alt" icon="↷" onClick={() => setConfirming(true)}>Skip this ride</Button>
       )}
       {trip?.skip.allowed && confirming && (
         <div className="card" style={{ background: "var(--tint)" }} role="group" aria-label="Confirm skip">
           <p>Skip this ride? You'll get a credit of <strong>{rupees(trip.creditPaise)}</strong> on your next invoice.</p>
           <small>Skipping closes at {cutoff} IST.</small>
           <div className="row">
-            <button type="button" className="btn" style={{ minHeight: 44, padding: 10 }} disabled={busy} onClick={skip}>{busy ? "Skipping…" : "Yes, skip"}</button>
-            <button type="button" className="link-btn" disabled={busy} onClick={() => setConfirming(false)}>Keep my ride</button>
+            <Button inline loading={busy} loadingLabel="Skipping…" onClick={skip}>Yes, skip</Button>
+            <Button inline variant="quiet" disabled={busy} onClick={() => setConfirming(false)}>Keep my ride</Button>
           </div>
         </div>
       )}
       {trip && !trip.skip.allowed && trip.state !== "skipped" && trip.skip.reason === "cutoff_passed" && <small>ⓘ Skip closed: the cut-off passed at {cutoff} IST.</small>}
       {trip?.state === "skipped" && <small>↷ You skipped this ride. Your credit shows on your next invoice.</small>}
-      {error && <span className="err" role="alert">✖ {error}</span>}
+      {error && <span className="err" role="alert">⚠ {error}</span>}
     </div>
   );
 }

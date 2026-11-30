@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { EmptyState } from "../../components/ui";
 import { useNotifications } from "./notifications";
 
 const stamp = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -29,7 +30,7 @@ export function AlertsPage() {
       </div>
 
       {notifications.length === 0 ? (
-        <p className="card">Nothing yet. Alerts for your rides appear here, such as when your driver is confirmed or your child has boarded.</p>
+        <EmptyState icon="🔔" title="No alerts yet">Alerts for your rides appear here, such as when your driver is confirmed or your child has boarded.</EmptyState>
       ) : (
         <ul className="feed" aria-label="Alerts">
           {notifications.map((n) => (

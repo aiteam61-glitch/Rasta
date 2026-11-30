@@ -3,12 +3,13 @@ import { Link } from "react-router-dom";
 import type { BillingOverview, CreditLineView, InvoiceStatus, InvoiceView } from "@rasta/shared";
 import { api, ApiError, useApi } from "../../api";
 import { DemoBadge } from "../../components/DemoBadge";
+import { Button, Card, PageSkeleton } from "../../components/ui";
 import { inr, shortDay } from "./money";
 
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 const STATUS_ICON: Record<InvoiceStatus, string> = { preview: "◌", pending: "◷", paid: "✔", failed: "✖", refunded: "↩", disputed: "⚠" };
-const chipFor = (s: InvoiceStatus, waiting: boolean) => (s === "paid" ? "chip ok" : s === "failed" ? "chip urgent" : waiting || s === "pending" ? "chip" : "chip grey");
+const chipFor = (s: InvoiceStatus, waiting: boolean) => (s === "paid" ? "chip ok" : s === "failed" ? "chip warn" : waiting || s === "pending" ? "chip" : "chip grey");
 
 /**
  * /rider/billing: the next invoice for each plan as a preview (base price, tax line, credits, total), the payment state, and the credit ledger.
@@ -19,8 +20,8 @@ export function BillingPage() {
   const { data, error, loading } = useApi<BillingOverview>("/api/rider/billing", version);
   const reload = () => setVersion((v) => v + 1);
 
-  if (loading && !data) return <p className="rider-main" role="status">Loading…</p>;
-  if (error || !data) return <p className="rider-main" role="alert">✖ {error?.message ?? "Could not load billing."}</p>;
+  if (loading && !data) return <PageSkeleton className="rider-main" label="Loading your billing" cards={2} />;
+  if (error || !data) return <Card variant="notice" className="m-4" role="alert" title="Something did not load"><p>{error?.message ?? "Could not load billing."}</p><Button variant="alt" onClick={reload}>Try again</Button></Card>;
   return (
     <section className="rider-main" aria-labelledby="bill-h">
       <div className="row between">
@@ -132,7 +133,7 @@ function Invoice({ invoice: v, heading, compact, onChanged }: { invoice: Invoice
         </div>
       )}
       {v.status === "preview" && <small>This is a preview. The invoice is issued before the month starts, and credits earned by then come off it.</small>}
-      {message && <p role="alert" className="err">✖ {message}</p>}
+      {message && <p role="alert" className="err">⚠ {message}</p>}
     </div>
   );
 }

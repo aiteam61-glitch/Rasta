@@ -27,7 +27,7 @@ export function Field({ label, error, hint, children }: { label: string; error?:
       <span className="label">{label}</span>
       {children}
       {hint && <span className="hint">{hint}</span>}
-      {error && <span className="err" role="alert">✖ {error}</span>}
+      {error && <span className="err" role="alert">⚠ {error}</span>}
     </label>
   );
 }
@@ -37,7 +37,7 @@ export function Group({ legend, error, children }: { legend: string; error?: str
     <fieldset>
       <legend>{legend}</legend>
       {children}
-      {error && <span className="err" role="alert">✖ {error}</span>}
+      {error && <span className="err" role="alert">⚠ {error}</span>}
     </fieldset>
   );
 }
@@ -63,7 +63,7 @@ export function Check({ checked, onChange, children, error }: { checked: boolean
         <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
         <span>{children}</span>
       </label>
-      {error && <span className="err" role="alert">✖ {error}</span>}
+      {error && <span className="err" role="alert">⚠ {error}</span>}
     </div>
   );
 }

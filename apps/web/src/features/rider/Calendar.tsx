@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { DayView, ScheduleResponse } from "@rasta/shared";
 import { useApi } from "../../api";
+import { PageSkeleton } from "../../components/ui";
 import { longDate } from "../onboarding/ui";
 import { KIND_ICON, KIND_LEGEND, KIND_LEGEND_TEXT, KIND_SHORT } from "./labels";
 import { TripRow } from "./TripRow";
@@ -33,8 +34,8 @@ export function ScheduleCalendar({ today, refreshKey, onChanged }: { today: stri
           <button type="button" className="link-btn" aria-label="Next month" onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
         </div>
       </div>
-      {error && <p role="alert" className="err">✖ {error.message}</p>}
-      {loading && !data && <p role="status" className="hint">Loading the calendar…</p>}
+      {error && <p role="alert" className="err">⚠ {error.message}</p>}
+      {loading && !data && <PageSkeleton label="Loading the calendar" cards={1} />}
 
       {data?.riders.map((r) => {
         const lead = (new Date(`${month}-01T00:00:00Z`).getUTCDay() + 6) % 7; // Monday first

@@ -6,13 +6,6 @@ export const STATE_ICON: Record<TripState, string> = {
   at_destination: "◉", completed: "✔", skipped: "↷", cancelled: "✕", no_show: "✕", exception: "!",
 };
 
-export function stateChipClass(state: TripState): string {
-  if (state === "completed") return "chip ok";
-  if (state === "exception") return "chip urgent";
-  if (["scheduled", "assigned", "reassigned", "skipped", "cancelled", "no_show"].includes(state)) return "chip grey";
-  return "chip"; // under way: amber
-}
-
 export const KIND_ICON: Record<DayKind, string> = {
   ride: "●", exam: "✎", half_day: "◐", holiday: "✕", closure: "✕", skipped: "↷", paused: "❚❚", leave: "✈", off: "–", awaiting_roster: "…", none: "", done: "✔",
 };

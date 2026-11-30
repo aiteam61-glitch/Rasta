@@ -1,4 +1,5 @@
 import type { FormEvent, ReactNode } from "react";
+import { Button, Card } from "../../components/ui";
 
 interface Props {
   step: number;
@@ -34,10 +35,10 @@ export function StepFrame({ step, total, title, subtitle, error, busy, primaryLa
           <h1>{title}</h1>
           {subtitle && <p className="mute">{subtitle}</p>}
         </div>
-        {error && <p className="card" role="alert" style={{ background: "#FEE2E2", borderColor: "#FCA5A5", color: "#7F1D1D" }}>✖ {error}</p>}
+        {error && <Card variant="notice" role="alert"><p>⚠ {error}</p></Card>}
         {children}
-        <button type="submit" className="btn" disabled={busy || primaryDisabled}>{busy ? "Saving…" : primaryLabel}</button>
-        {onBack && <button type="button" className="link-btn" onClick={onBack}>← Back</button>}
+        <Button id="step-continue" type="submit" loading={busy} disabled={primaryDisabled} whyDisabled="Answer the questions above to continue.">{primaryLabel}</Button>
+        {onBack && <Button variant="quiet" inline onClick={onBack}>← Back</Button>}
       </form>
     </>
   );

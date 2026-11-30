@@ -49,7 +49,7 @@ export function SmsPanel() {
         </select>
       </label>
 
-      {error && <p role="alert" className="err">✖ {error}</p>}
+      {error && <p role="alert" className="err">⚠ {error}</p>}
       {messages && messages.length === 0 && !error && <p className="card" role="status">No messages yet. Codes are sent when a driver is about 5 minutes from a child's home.</p>}
       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }} aria-label="Messages" aria-live="polite">
         {(messages ?? []).map((m) => (

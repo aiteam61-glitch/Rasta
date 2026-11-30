@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import type { PinResult } from "@rasta/shared";
 import { api, ApiError, useApi } from "../../api";
 import { DemoBadge } from "../../components/DemoBadge";
+import { Button, Card, PageSkeleton } from "../../components/ui";
 
 interface CardData {
   guardianId: string;
@@ -38,8 +39,8 @@ export function ReceiverCardPage() {
     }
   }
 
-  if (loading && !data) return <p className="rider-main" role="status">Loading…</p>;
-  if (error || !data) return <p className="rider-main" role="alert">✖ {error?.message ?? "Could not load the card."}</p>;
+  if (loading && !data) return <PageSkeleton className="rider-main" label="Loading the card" cards={1} />;
+  if (error || !data) return <Card variant="notice" className="m-4" role="alert" title="Something did not load"><p>{error?.message ?? "Could not load the card."}</p><Button variant="alt" onClick={() => window.location.reload()}>Try again</Button></Card>;
 
   return (
     <section className="rider-main" aria-labelledby="card-h">
@@ -61,7 +62,7 @@ export function ReceiverCardPage() {
         <small>Show this card and say the PIN to the driver. Do not share the card. Demo: this is not a real ID or a real security check.</small>
       </div>
 
-      {err && <p className="err" role="alert">✖ {err}</p>}
+      {err && <p className="err" role="alert">⚠ {err}</p>}
       {data.authorised ? (
         <div className="no-print" style={{ display: "grid", gap: 8 }}>
           {!pin && data.hasPin && <p role="status">A PIN was created earlier. For safety it can't be shown again. Create a new PIN to print a card.</p>}
