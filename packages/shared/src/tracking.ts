@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Direction } from "./schedule.js";
 import type { TripState } from "./trip.js";
+import type { HandoverView } from "./handover.js";
 
 /** Live tracking rules (PRD 7.5 and Simple PRD section 6). */
 export const STALE_AFTER_SECONDS = 20;
@@ -62,7 +63,7 @@ const locationHint = z.object({ lat, lng, accuracy: z.number().min(0).max(5000).
 export const driverActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("start"), idempotencyKey: key, location: locationHint }),
   z.object({ action: z.literal("arrive"), idempotencyKey: key, tripIds, location: locationHint }),
-  z.object({ action: z.literal("board"), idempotencyKey: key, tripIds, location: locationHint }),
+  z.object({ action: z.literal("board"), idempotencyKey: key, tripIds, location: locationHint, boardedBy: z.enum(["tap", "qr"]).optional() }),
   z.object({ action: z.literal("no_show"), idempotencyKey: key, tripIds, location: locationHint }),
   z.object({ action: z.literal("drop"), idempotencyKey: key, tripIds, location: locationHint }),
   z.object({ action: z.literal("cant_do"), idempotencyKey: key, reason: z.enum(DRIVER_CANT_DO_REASONS, { error: "Pick a reason" }), note: z.string().trim().max(200).optional(), location: locationHint }),
@@ -88,6 +89,8 @@ export interface DriverStopRider {
   firstName: string;
   state: TripState;
   stateLabel: string;
+  /** At a home drop-off for a child: where the guardian handover stands. Absent for everyone else. */
+  handover?: HandoverView | null;
 }
 
 export interface DriverStopView {

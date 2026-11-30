@@ -41,6 +41,15 @@ async function driveToEnd(api: Api, routeId: string, bodyFor: (v: any) => Record
     if (v.completed || !v.next?.primary) return v;
     const p = v.next.primary;
     const stop = v.stops[v.next.stopSeq];
+    // At a child's home the guardian has to be verified first: use the code that was sent to their (Demo) phone.
+    if (p.action === "drop") {
+      for (const rider of stop.riders.filter((x: any) => p.tripIds.includes(x.tripId) && x.handover?.required && !x.handover.verified)) {
+        const sms = sql<{ body: string }>("SELECT body FROM sms_messages WHERE trip_id = ? ORDER BY rowid DESC LIMIT 1", rider.tripId)[0];
+        const code = /Handover code: (\d{4})/.exec(sms?.body ?? "")?.[1];
+        expect(code, `no code was sent for ${rider.firstName}`).toBeTruthy();
+        expect((await api("POST", `/api/driver/routes/${routeId}/handover/verify`, { method: "code", tripId: rider.tripId, code })).status).toBe(200);
+      }
+    }
     const r = await act(api, routeId, { action: p.action, ...(p.tripIds.length ? { tripIds: p.tripIds } : {}), location: { lat: stop.lat, lng: stop.lng }, ...bodyFor(v) });
     expect(r.status, JSON.stringify(r.json)).toBe(200);
   }

@@ -7,6 +7,8 @@ import { api, ApiError, useApi } from "../../api";
 import { DemoBadge } from "../../components/DemoBadge";
 import { getSocket } from "../../socket";
 import { STATE_ICON, stateChipClass } from "../rider/labels";
+import { HandoverPanel } from "./HandoverPanel";
+import { ScanBox } from "./ScanBox";
 
 type ActionBody =
   | { action: "start" }
@@ -155,7 +157,7 @@ function RouteSection({ route, onChanged }: { route: DriverRouteView; onChanged:
           <p>Every rider on this route is done. Your location is no longer being shared.</p>
         </section>
       ) : (
-        route.next && <NextStopCard route={route} next={route.next} busy={busy} error={error} run={run} />
+        route.next && <NextStopCard route={route} next={route.next} busy={busy} error={error} run={run} onChanged={onChanged} />
       )}
 
       {route.started && !route.completed && <LocationPanel route={route} deviceLoc={deviceLoc} />}
@@ -174,9 +176,13 @@ function RouteSection({ route, onChanged }: { route: DriverRouteView; onChanged:
   );
 }
 
-function NextStopCard({ route, next, busy, error, run }: { route: DriverRouteView; next: NextStepView; busy: boolean; error: string | null; run: (b: ActionBody) => void }) {
+function NextStopCard({ route, next, busy, error, run, onChanged }: { route: DriverRouteView; next: NextStepView; busy: boolean; error: string | null; run: (b: ActionBody) => void; onChanged: () => void }) {
   const [confirmNoShow, setConfirmNoShow] = useState<string | null>(null);
   const primary = next.primary;
+  // At a child's home, the drop-off is held back until a guardian has been verified (the server enforces this too).
+  const stop = route.stops.find((s) => s.seq === next.stopSeq);
+  const handovers = (stop?.riders ?? []).filter((r) => r.handover && r.handover.required && r.state === "at_destination");
+  const unverified = primary?.action === "drop" ? handovers.filter((r) => !r.handover?.verified && primary.tripIds.includes(r.tripId)) : [];
   return (
     <section className="card next-card" aria-label="Next stop">
       <p className="mute" style={{ fontWeight: 700 }}>{route.started ? "Next stop" : "Ready to go"} · {next.progress}</p>
@@ -191,7 +197,10 @@ function NextStopCard({ route, next, busy, error, run }: { route: DriverRouteVie
       {next.arrivalPrompt && (
         <p className="prompt" role="status">❗ {next.arrivalPrompt.message}</p>
       )}
-      {primary ? (
+      {handovers.map((r) => <HandoverPanel key={r.tripId} route={route} rider={r} onChanged={onChanged} />)}
+      {primary && unverified.length > 0 ? (
+        <p role="status" className="prompt">🔒 Verify the handover for {unverified.map((r) => r.firstName).join(" and ")} to continue. {primary.label} is held until then.</p>
+      ) : primary ? (
         <button
           type="button"
           className="btn btn-xl"
@@ -204,6 +213,7 @@ function NextStopCard({ route, next, busy, error, run }: { route: DriverRouteVie
         !route.started && route.startBlockedReason && <p role="status" className="mute">{route.startBlockedReason}</p>
       )}
       {error && <p className="err" role="alert">✖ {error}</p>}
+      {primary?.action === "board" && <ScanBox routeId={route.id} onBoarded={onChanged} />}
 
       {next.noShow.map((r) =>
         confirmNoShow === r.tripId ? (

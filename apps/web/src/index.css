@@ -135,3 +135,13 @@ legend { font-size: 14px; font-weight: 700; padding: 0; margin-bottom: 4px; }
 .feed-item.high { border-left: 6px solid var(--red); background: #fff1f2; }
 .badge { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; background: var(--red); color: #fff; font-size: 12px; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .btn.sos .hold-bar { transition: none; } .leaflet-fade-anim .leaflet-popup, .leaflet-zoom-anim .leaflet-zoom-animated { transition: none !important; } }
+
+/* ---- Child handover: printable cards ---- */
+@media print {
+  body { background: #fff; }
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; left: 0; top: 0; width: 100%; box-shadow: none; }
+  .no-print { display: none !important; }
+}
+.receiver-card { max-width: 380px; margin: 0 auto; }

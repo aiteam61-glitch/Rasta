@@ -41,7 +41,8 @@ export interface FamilySeed {
   parentName: string;
   parentPhone: string;
   home: PlaceSeed;
-  secondGuardian?: { name: string; phone: string; relation: string; authorisedHandover: boolean };
+  /** A phone of "" means no phone: that guardian uses a receiver card with a fixed PIN (demo data). */
+  secondGuardian?: { name: string; phone: string; relation: string; authorisedHandover: boolean; pin?: string };
 }
 
 const home = (id: string, address: string, locality: Locality, lat: number, lng: number): PlaceSeed => ({ id, label: "Home", kind: "home", address, locality, lat, lng });
@@ -50,7 +51,7 @@ export const FAMILIES: FamilySeed[] = [
   { key: "rao", parentUserId: "usr_parent_rao", parentName: "Sunita Rao", parentPhone: "+919000010001", home: home("pl_home_rao", "12, 2nd Cross, Lakeview Colony", "lakeview", 12.9361, 77.6062), secondGuardian: { name: "Kamala Rao", phone: "+919000019001", relation: "Grandmother", authorisedHandover: true } },
   { key: "shetty", parentUserId: "usr_parent_shetty", parentName: "Deepa Shetty", parentPhone: "+919000010002", home: home("pl_home_shetty", "7, Temple Road Extension", "temple", 12.9508, 77.6094), secondGuardian: { name: "Ramesh Shetty", phone: "+919000019002", relation: "Father", authorisedHandover: true } },
   { key: "menon", parentUserId: "usr_parent_menon", parentName: "Arjun Menon", parentPhone: "+919000010003", home: home("pl_home_menon", "4, Maple Heights Phase 1", "maple", 12.9428, 77.6171) },
-  { key: "iyer", parentUserId: "usr_parent_iyer", parentName: "Lakshmi Iyer", parentPhone: "+919000010004", home: home("pl_home_iyer", "18, Maple Heights Phase 1", "maple", 12.9415, 77.6192) },
+  { key: "iyer", parentUserId: "usr_parent_iyer", parentName: "Lakshmi Iyer", parentPhone: "+919000010004", home: home("pl_home_iyer", "18, Maple Heights Phase 1", "maple", 12.9415, 77.6192), secondGuardian: { name: "Parvathi Iyer", phone: "", relation: "Grandmother", authorisedHandover: true, pin: "2468" } },
   { key: "pillai", parentUserId: "usr_parent_pillai", parentName: "Thomas Pillai", parentPhone: "+919000010005", home: home("pl_home_pillai", "31, Maple Heights Phase 2", "maple", 12.9432, 77.6203) },
   { key: "naidu", parentUserId: "usr_parent_naidu", parentName: "Harini Naidu", parentPhone: "+919000010006", home: home("pl_home_naidu", "3, Lake Road, Lakeview Colony", "lakeview", 12.9344, 77.6041), secondGuardian: { name: "Suresh Naidu", phone: "+919000019003", relation: "Uncle (not authorised for handover)", authorisedHandover: false } },
 ];
@@ -67,16 +68,18 @@ export interface ChildSeed {
   vehicleClass: "auto" | "van";
   outbound: [string, string];
   ret: [string, string];
+  /** How the child is handed over at home. Defaults to a code being required. */
+  handoverRule?: "code_required" | "code_or_photo" | "self_drop";
 }
 
 export const CHILDREN: ChildSeed[] = [
   { key: "aarav", name: "Aarav Rao", grade: 5, family: "rao", group: "g_rao", mode: "solo", pricePaise: 300000, vehicleClass: "auto", outbound: ["07:15", "07:45"], ret: ["15:15", "15:45"] },
   { key: "anika", name: "Anika Rao", grade: 2, family: "rao", group: "g_rao", mode: "solo", pricePaise: 300000, vehicleClass: "auto", outbound: ["07:15", "07:45"], ret: ["15:15", "15:45"] },
-  { key: "vihaan", name: "Vihaan Shetty", grade: 7, family: "shetty", group: "g_shetty", mode: "solo", pricePaise: 300000, vehicleClass: "auto", outbound: ["07:20", "07:50"], ret: ["15:15", "15:45"] },
+  { key: "vihaan", name: "Vihaan Shetty", grade: 7, family: "shetty", group: "g_shetty", mode: "solo", pricePaise: 300000, vehicleClass: "auto", outbound: ["07:20", "07:50"], ret: ["15:15", "15:45"], handoverRule: "code_or_photo" },
   { key: "diya", name: "Diya Shetty", grade: 4, family: "shetty", group: "g_shetty", mode: "solo", pricePaise: 300000, vehicleClass: "auto", outbound: ["07:20", "07:50"], ret: ["15:15", "15:45"] },
   { key: "kabir", name: "Kabir Menon", grade: 6, family: "menon", group: "g_maple", mode: "pool", pricePaise: 240000, vehicleClass: "van", outbound: ["07:00", "07:30"], ret: ["15:10", "15:40"] },
   { key: "myra", name: "Myra Iyer", grade: 3, family: "iyer", group: "g_maple", mode: "pool", pricePaise: 240000, vehicleClass: "van", outbound: ["07:00", "07:30"], ret: ["15:10", "15:40"] },
-  { key: "reyansh", name: "Reyansh Pillai", grade: 8, family: "pillai", group: "g_maple", mode: "pool", pricePaise: 240000, vehicleClass: "van", outbound: ["07:00", "07:30"], ret: ["15:10", "15:40"] },
+  { key: "reyansh", name: "Reyansh Pillai", grade: 8, family: "pillai", group: "g_maple", mode: "pool", pricePaise: 240000, vehicleClass: "van", outbound: ["07:00", "07:30"], ret: ["15:10", "15:40"], handoverRule: "self_drop" },
   { key: "saanvi", name: "Saanvi Naidu", grade: 1, family: "naidu", group: "g_naidu", mode: "solo", pricePaise: 380000, vehicleClass: "van", outbound: ["07:30", "08:00"], ret: ["15:20", "15:50"] },
 ];
 

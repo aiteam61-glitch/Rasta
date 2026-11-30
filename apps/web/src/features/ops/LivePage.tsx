@@ -378,6 +378,7 @@ function IncidentCard({ incident: i, onChanged }: { incident: IncidentView; onCh
           <button type="button" className={`${btn} border border-slate-700`} aria-expanded={closing} onClick={() => setClosing(!closing)}>Close incident</button>
         </div>
       )}
+      {i.kind === "handover" && i.status !== "closed" && i.affected[0] && <ReissueForm tripId={i.affected[0].tripId} onDone={() => onChanged("New handover codes were sent.")} />}
       {closing && <CloseForm id={i.id} unresolved={i.status === "unresolved"} onDone={() => { setClosing(false); onChanged(`Incident closed: ${i.title}`); }} />}
     </div>
   );
@@ -420,6 +421,35 @@ function CandidateTable({ candidates }: { candidates: RecoveryCandidate[] }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+function ReissueForm({ tripId, onDone }: { tripId: string; onDone: () => void }) {
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  async function submit() {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`/api/ops/handovers/${tripId}/reissue`, { method: "POST", body: { reason } });
+      setReason("");
+      onDone();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.details.map((d) => d.message).join("; ") || e.message : "Could not reissue the codes.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="rounded border border-slate-300 bg-white p-3" style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); void submit(); }} aria-label="Reissue handover codes">
+      <p className="text-xs text-slate-700">New one-time codes go to the authorised guardians (Demo SMS). Old codes stop working. Only do this after checking who is at the door: operations never verifies anyone for the driver.</p>
+      <label className="text-sm font-medium">Why are you reissuing the codes?
+        <input className={input} value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
+      </label>
+      {err && <p role="alert" className="text-red-700">✖ {err}</p>}
+      <div><button type="submit" disabled={busy || reason.trim().length < 3} className={`${btn} border border-teal-800 text-teal-900`}>{busy ? "Sending…" : "Reissue codes"}</button></div>
+    </form>
   );
 }
 

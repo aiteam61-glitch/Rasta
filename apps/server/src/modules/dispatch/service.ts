@@ -51,6 +51,7 @@ function affectedFor(db: Db, tripIds: string[], manual: string[]): AffectedRider
 function nextActionFor(status: IncidentView["status"], recovery: RecoveryLog | null, anyNeeds: boolean, kind: IncidentView["kind"]): string {
   if (status === "closed") return "Closed: the outcome is recorded.";
   if (status === "recovered") return "A replacement driver is confirmed and the riders have been told. Close the incident once you are satisfied.";
+  if (kind === "handover" && status === "open") return "The child has not been released. Contact the guardians. Once you have checked who is at the door, reissue the codes, or arrange a safe alternative. Then close the incident with the outcome.";
   if (status === "open") return anyNeeds ? "Nobody has been found yet. Use Find replacement." : kind === "driver_cancelled" ? "Recovery has not run. Use Find replacement." : "Track the situation and close the incident with the outcome.";
   if (recovery?.manualTripIds.length) return "A rider is already on board, so a new pickup cannot help. Arrange a safe transfer by phone, then record the outcome and close the incident.";
   if (recovery?.outcome === "partner_proposed") return "A simulated partner-fleet offer exists but nothing is booked. Confirm it with the partner, or choose another remedy, then close the incident.";

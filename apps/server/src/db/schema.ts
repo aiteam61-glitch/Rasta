@@ -126,6 +126,11 @@ export const guardians = sqliteTable(
     priority: integer("priority").notNull().default(1),
     /** May complete the evening handover (demo verification flow). */
     authorisedHandover: integer("authorised_handover", { mode: "boolean" }).notNull().default(true),
+    /** A small image as a data URL. Null means the app shows initials, labelled as a demo placeholder. */
+    photo: text("photo"),
+    /** Hash of the fixed PIN printed on this guardian's receiver card (for guardians without a phone). Never the PIN itself. */
+    pinHash: text("pin_hash"),
+    pinSetAt: text("pin_set_at"),
   },
   (t) => [index("guardians_child_idx").on(t.childRiderId), index("guardians_user_idx").on(t.userId)],
 );
@@ -488,12 +493,118 @@ export const notifications = sqliteTable(
   (t) => [uniqueIndex("notifications_dedupe_uq").on(t.dedupeKey), index("notifications_user_idx").on(t.userId, t.createdAt)],
 );
 
+// ---- Child handover (PRD 6.1, SAF-02) ------------------------------------------------------------------------------------------
+
+/** One handover per child per home drop-off. A guardian handover must be verified before the trip can be completed (unless the child's rule is self-drop). */
+export const handovers = sqliteTable(
+  "handovers",
+  {
+    id: text("id").primaryKey(),
+    tripId: text("trip_id")
+      .notNull()
+      .references(() => trips.id),
+    riderId: text("rider_id")
+      .notNull()
+      .references(() => riders.id),
+    /** The child's rule when the handover was created. */
+    rule: text("rule", { enum: ["code_required", "code_or_photo", "self_drop"] }).notNull(),
+    status: text("status", { enum: ["pending", "codes_sent", "verified", "locked", "waiting", "calling", "escalated"] }).notNull(),
+    codesIssuedAt: text("codes_issued_at"),
+    /** When the driver confirmed arrival at the home. Codes expire 30 minutes after this. */
+    arrivedAt: text("arrived_at"),
+    expiresAt: text("expires_at"),
+    /** Wrong attempts so far. Three locks the handover. */
+    wrongAttempts: integer("wrong_attempts").notNull().default(0),
+    lockedAt: text("locked_at"),
+    verifiedAt: text("verified_at"),
+    verifiedGuardianId: text("verified_guardian_id"),
+    verifiedMethod: text("verified_method", { enum: ["code", "pin", "photo"] }),
+    /** The driver reported nobody came to the door. */
+    waitStartedAt: text("wait_started_at"),
+    tasksCreatedAt: text("tasks_created_at"),
+    escalatedAt: text("escalated_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("handovers_trip_uq").on(t.tripId)],
+);
+
+/** One one-time code per authorised guardian with a phone, valid for this child and this trip only. Stored as a salted hash. */
+export const handoverCodes = sqliteTable(
+  "handover_codes",
+  {
+    id: text("id").primaryKey(),
+    handoverId: text("handover_id")
+      .notNull()
+      .references(() => handovers.id),
+    guardianId: text("guardian_id")
+      .notNull()
+      .references(() => guardians.id),
+    codeHash: text("code_hash").notNull(),
+    createdAt: text("created_at").notNull(),
+    /** Set when the codes are reissued: an old code never works again. */
+    supersededAt: text("superseded_at"),
+  },
+  (t) => [index("handover_codes_idx").on(t.handoverId)],
+);
+
+/** Every attempt, right or wrong. The value entered is never stored. */
+export const handoverAttempts = sqliteTable(
+  "handover_attempts",
+  {
+    id: text("id").primaryKey(),
+    handoverId: text("handover_id")
+      .notNull()
+      .references(() => handovers.id),
+    tripId: text("trip_id").notNull(),
+    at: text("at").notNull(),
+    actorUserId: text("actor_user_id").references(() => users.id),
+    method: text("method", { enum: ["code", "pin", "photo"] }).notNull(),
+    result: text("result", { enum: ["ok", "wrong", "locked", "expired", "not_arrived"] }).notNull(),
+    guardianId: text("guardian_id"),
+  },
+  (t) => [index("handover_attempts_idx").on(t.handoverId, t.at)],
+);
+
+/** "Call this guardian" tasks, created in priority order when nobody comes to the door. */
+export const handoverTasks = sqliteTable(
+  "handover_tasks",
+  {
+    id: text("id").primaryKey(),
+    handoverId: text("handover_id")
+      .notNull()
+      .references(() => handovers.id),
+    guardianId: text("guardian_id")
+      .notNull()
+      .references(() => guardians.id),
+    seq: integer("seq").notNull(),
+    status: text("status", { enum: ["pending", "no_answer", "reached"] }).notNull().default("pending"),
+    doneAt: text("done_at"),
+    doneByUserId: text("done_by_user_id").references(() => users.id),
+  },
+  (t) => [index("handover_tasks_idx").on(t.handoverId, t.seq)],
+);
+
+/** The simulated SMS outbox shown at /demo/sms. Nothing is ever sent to a real phone. */
+export const smsMessages = sqliteTable(
+  "sms_messages",
+  {
+    id: text("id").primaryKey(),
+    toPhone: text("to_phone").notNull(),
+    guardianId: text("guardian_id"),
+    tripId: text("trip_id"),
+    kind: text("kind").notNull(),
+    body: text("body").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("sms_phone_idx").on(t.toPhone, t.createdAt)],
+);
+
 /** A disruption operations has to track to a recorded outcome (PRD 24). One row per incident; the recovery reasoning is stored as JSON. */
 export const incidents = sqliteTable(
   "incidents",
   {
     id: text("id").primaryKey(),
-    kind: text("kind", { enum: ["driver_cancelled", "vehicle_issue", "delay", "safety", "other"] }).notNull(),
+    kind: text("kind", { enum: ["driver_cancelled", "vehicle_issue", "delay", "safety", "handover", "other"] }).notNull(),
     source: text("source", { enum: ["driver", "ops_simulated", "ops_manual"] }).notNull(),
     status: text("status", { enum: ["open", "recovered", "unresolved", "closed"] }).notNull(),
     severity: text("severity", { enum: ["normal", "high"] }).notNull().default("normal"),

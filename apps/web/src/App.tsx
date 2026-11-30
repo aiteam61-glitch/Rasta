@@ -9,17 +9,23 @@ import { PlannerPage } from "./features/ops/PlannerPage";
 import { LivePage } from "./features/ops/LivePage";
 import { TripPage } from "./features/trip/TripPage";
 import { AlertsPage } from "./features/notifications/AlertsPage";
+import { ChildrenPage } from "./features/handover/ChildrenPage";
+import { ReceiverCardPage } from "./features/handover/ReceiverCard";
+import { SmsPanel } from "./features/demo/SmsPanel";
 
 export function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/demo/sms" element={<SmsPanel />} />
       <Route path="/rider" element={<AreaLayout area="rider" title="Rider" />}>
         <Route index element={<RiderIndex />} />
         <Route path="today" element={<RiderToday />} />
         <Route path="onboarding" element={<Onboarding />} />
         <Route path="trip/:id" element={<TripPage />} />
         <Route path="alerts" element={<AlertsPage />} />
+        <Route path="children" element={<ChildrenPage />} />
+        <Route path="children/:riderId/guardians/:guardianId/card" element={<ReceiverCardPage />} />
       </Route>
       <Route path="/driver" element={<AreaLayout area="driver" title="Driver" />}>
         <Route index element={<DriverApp />} />

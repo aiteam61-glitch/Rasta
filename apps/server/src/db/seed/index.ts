@@ -1,6 +1,7 @@
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import { PRICING_CONFIG, creditPerTripPaise } from "@rasta/shared";
 import type { Db } from "../client.js";
+import { hashSecret, initialsAvatar } from "../../modules/handover/secrets.js";
 import * as s from "../schema.js";
 import {
   BRIGHTWAVE_JOIN_CODE, CHILDREN, COMPANY_CALENDAR, EXTRA_ORGS, SEARCHABLE_PLACES, COMPANY_PLACE, DEPOT_PLACE, DRIVERS, EMPLOYEES, FAMILIES, GROUPS, HISTORY_RANGE, IDS,
@@ -85,15 +86,15 @@ export function seedDatabase(db: Db): void {
     riderHome.set(`rdr_emp_${e.n}`, e.home);
   }
   insertAll(db, s.riders, riderRows);
-  insertAll(db, s.children, CHILDREN.map((c) => ({ riderId: `rdr_${c.key}`, schoolId: IDS.school, grade: c.grade, familyKey: c.family })));
+  insertAll(db, s.children, CHILDREN.map((c) => ({ riderId: `rdr_${c.key}`, schoolId: IDS.school, grade: c.grade, familyKey: c.family, handoverRule: c.handoverRule ?? "code_required" })));
 
   const guardianRows: Insert<typeof s.guardians>[] = [];
   for (const c of CHILDREN) {
     const fam = familyByKey.get(c.family)!;
-    guardianRows.push({ id: `gd_${c.key}_1`, childRiderId: `rdr_${c.key}`, userId: fam.parentUserId, name: fam.parentName, phone: fam.parentPhone, relation: "Parent", isPrimary: true, authorisedHandover: true });
+    guardianRows.push({ id: `gd_${c.key}_1`, childRiderId: `rdr_${c.key}`, userId: fam.parentUserId, name: fam.parentName, phone: fam.parentPhone, relation: "Parent", isPrimary: true, authorisedHandover: true, photo: initialsAvatar(fam.parentName) });
     if (fam.secondGuardian) {
       const g = fam.secondGuardian;
-      guardianRows.push({ id: `gd_${c.key}_2`, childRiderId: `rdr_${c.key}`, userId: null, name: g.name, phone: g.phone, relation: g.relation, isPrimary: false, priority: 2, authorisedHandover: g.authorisedHandover });
+      guardianRows.push({ id: `gd_${c.key}_2`, childRiderId: `rdr_${c.key}`, userId: null, name: g.name, phone: g.phone, relation: g.relation, isPrimary: false, priority: 2, authorisedHandover: g.authorisedHandover, photo: initialsAvatar(g.name), ...(g.pin ? { pinHash: hashSecret(g.pin, `seed-${c.key}`), pinSetAt: SEED_CREATED } : {}) });
     }
   }
   insertAll(db, s.guardians, guardianRows);
@@ -154,6 +155,7 @@ export function seedDatabase(db: Db): void {
   for (const c of CHILDREN) {
     const uid = familyByKey.get(c.family)!.parentUserId;
     consentRows.push({ id: `con_${c.key}_loc`, subjectRiderId: `rdr_${c.key}`, consentingUserId: uid, scope: "location_tracking", version: "demo-v1", grantedAt: "2026-11-01T05:00:00.000Z" });
+    if (c.handoverRule === "self_drop") consentRows.push({ id: `con_${c.key}_selfdrop`, subjectRiderId: `rdr_${c.key}`, consentingUserId: uid, scope: "self_drop", version: "demo-v1", grantedAt: "2026-11-02T05:00:00.000Z" });
     if (c.mode === "pool") consentRows.push({ id: `con_${c.key}_pool`, subjectRiderId: `rdr_${c.key}`, consentingUserId: uid, scope: "pooling", version: "demo-v1", grantedAt: "2026-11-02T05:00:00.000Z" });
   }
   for (const e of EMPLOYEES) {

@@ -54,3 +54,20 @@ Choices made where the PRD is silent or leaves room. Each is something to confir
 - **Operations sees "Waiting for a driver", riders see "We're arranging an update".** The shared trip-state labels are written for riders.
 - **Other incident kinds are records, not workflows.** "Open incident" for a vehicle issue, delay or safety concern creates a tracked record with the affected riders and a closing outcome. It does not move trips. Safety incidents and SOS handling beyond this are P1.
 - **The dev reset also clears incidents.** Incidents are wiped and reseeded empty with the rest of the demo data.
+
+## Child handover
+- **One code per guardian, not one shared code.** The brief says the driver sees the receiver's name and photo after entering the code, and that every authorised guardian gets a code. A single shared code could not identify who is at the door, so each authorised guardian with a phone gets their own code for that child and that trip.
+- **Fixed PINs work like codes.** A guardian's PIN is matched in the same entry box and counts toward the same three-attempt lock. A PIN is only valid for that guardian's own child. It is shown once and stored as a hash, so a lost card means a new PIN.
+- **Codes are 4 digits and protected by the lock, not the hash.** 10,000 values can be guessed offline from a hash, so the hash is only to keep codes out of plain database dumps. The real protection is three attempts, the 30-minute expiry, and the alerts.
+- **The Demo SMS panel is unauthenticated, in demo mode only.** It stands in for the guardian's phone and shows codes, so it is switched off (404) when demo mode is off. No code is ever shown to the driver, and notifications never contain one.
+- **Expiry starts when the driver confirms arrival at the home**, not when the code is sent. Reissue by operations restarts it. A wrong guess and an expired code are different outcomes: expiry does not use up an attempt.
+- **A lock or no-one-home cannot be cleared by the driver or by operations verifying for them.** Operations can only reissue fresh codes (with a recorded reason) after checking; the child is still released only by a valid code, PIN or photo check.
+- **Photo check is human judgement.** Under "code or photo" the driver picks the guardian whose photo matches. It is allowed only for that rule and only for authorised guardians, is logged, and is blocked once locked or expired. It is a demo of the process, not face recognition.
+- **Self-drop needs three things:** the rule is set, the child is 12 or over, and the parent's opt-in is on record and not withdrawn. Missing any one, the child is treated as code-required. Choosing another rule revokes the opt-in.
+- **Only the parent who set the child up manages guardians.** A guardian with their own account can see the child's trips but not change who may collect them.
+- **Photos are small images stored in the database** (resized in the browser to 160 px, under 150 KB). Seeded guardians use drawn initials, labelled as placeholders.
+- **The ID card QR is signed with a demo secret** (`QR_SECRET`). It proves the code came from Rasta, not who is holding the card.
+- **Nobody-home timings are configuration:** 5 minutes at the door before calls, 10 minutes after the tasks before operations is alerted automatically. The driver can alert operations at any point after the wait begins.
+- **Only guardians with a phone get call tasks and SMS.** Others are reachable only by receiver card.
+- **The simulator waits at a home drop-off.** It is a driver client and cannot read a family's SMS, so `--auto` stops there and leaves the handover to a person in the driver app.
+- **Outbound school drop-offs have no guardian handover.** The requirement covers home drop-offs.

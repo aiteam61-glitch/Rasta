@@ -9,6 +9,9 @@ import { drivers } from "../../db/schema.js";
 import { eq } from "drizzle-orm";
 import { riderIdsForUser } from "../../services/access.js";
 import { rooms, type LiveBus } from "./live-bus.js";
+import { issueCodesWhenClose } from "../handover/eta.js";
+import { sweepHandovers } from "../handover/service.js";
+import { withPush } from "../notifications/pipeline.js";
 import { broadcastLocation, ingestLocation, sweepStale } from "./service.js";
 
 export interface LiveGateway {
@@ -51,6 +54,8 @@ export function attachLive(httpServer: HttpServer, handle: DbHandle, bus: LiveBu
         const r = ingestLocation(handle, user, raw, Date.now());
         if (!r.ok) return void reply(r);
         broadcastLocation(handle.db, bus, r);
+        // About 5 minutes from a child's home: send the guardians their one-time handover codes.
+        issueCodesWhenClose(handle, bus, r);
         if (r.geofence) bus.toRooms([rooms.driver(r.driverId)], SOCKET_EVENTS.arrivalPrompt, { routePlanId: r.routeId, ...r.geofence });
         reply({ ok: true, receivedAt: r.receivedAt, geofence: r.geofence });
       } catch (e) {
@@ -60,7 +65,12 @@ export function attachLive(httpServer: HttpServer, handle: DbHandle, bus: LiveBu
     });
   });
 
-  const sweep = (nowMs = Date.now()) => sweepStale(handle, bus, nowMs);
+  const sweep = (nowMs = Date.now()) => {
+    const stale = sweepStale(handle, bus, nowMs);
+    // Waiting rules at a home with nobody in: call tasks after 5 minutes, then operations.
+    withPush(bus, () => sweepHandovers(handle, bus, nowMs));
+    return stale;
+  };
   const timer = setInterval(() => {
     try {
       sweep();

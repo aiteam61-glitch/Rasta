@@ -174,7 +174,7 @@ describe("reset endpoint", () => {
     const ops = await signInAs("usr_ops_1");
     const reset = await ops("POST", "/api/ops/demo/reset");
     expect(reset.status).toBe(200);
-    expect(counts().guardians).toBe(13);
+    expect(counts().guardians).toBe(14);
     expect((await ops("GET", "/api/ops/summary")).status).toBe(200); // same session still valid
     expect(count("SELECT COUNT(*) c FROM audit_logs WHERE action='demo.reset'")).toBe(1);
   });

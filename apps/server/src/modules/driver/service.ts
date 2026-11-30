@@ -12,6 +12,7 @@ import {
 } from "../../db/schema.js";
 import { HttpError } from "../../http.js";
 import { createIncident } from "../dispatch/incidents.js";
+import { handoverGate, handoverViewFor, onArrivedHome, type GateResult } from "../handover/service.js";
 import { notifyTripEvent, opsUserIds, queueForPush } from "../notifications/pipeline.js";
 import { densifyPath, distanceMeters, etaMinutes, isStale } from "../tracking/geo.js";
 import {
@@ -132,7 +133,10 @@ export function buildRouteView(db: Db, routeId: string): DriverRouteView {
     return {
       seq: s.seq, kind: s.kind, stopType: s.stopType, label: s.label, address: s.address, gateNote: s.gateNote, lat: s.lat, lng: s.lng, plannedTime: s.plannedTime,
       done: started && stopDone(s, refs),
-      riders: here.map((t) => ({ tripId: t.id, firstName: t.firstName, state: t.state, stateLabel: TRIP_STATE_LABELS[t.state] })),
+      riders: here.map((t) => ({
+        tripId: t.id, firstName: t.firstName, state: t.state, stateLabel: TRIP_STATE_LABELS[t.state],
+        ...(s.stopType === "dropoff" && t.direction === "return" ? { handover: handoverViewFor(db, t.id) } : {}),
+      })),
     };
   });
 
@@ -215,6 +219,7 @@ const EVENTS_FOR: Record<DriverActionName, string[]> = {
 export function applyDriverAction({ db, sqlite }: DbHandle, user: SessionUser, routeId: string, body: DriverActionRequest, opts: ActionOptions = {}): ActionOutcome {
   const actor = opts.actor ?? user;
   let incidentId: string | undefined;
+  const gates = new Map<string, GateResult>();
   const driver = driverForUser(db, user);
   const snap = loadRoute(db, routeId);
   // A route that is not yours looks exactly like a route that does not exist.
@@ -255,6 +260,8 @@ export function applyDriverAction({ db, sqlite }: DbHandle, user: SessionUser, r
     for (const t of targets) {
       if (!driverTransition(body.action, t.state)) throw new HttpError(409, "invalid_transition", `${t.firstName}: ${refusalMessage(body.action, t.state)}`);
     }
+    // A child is only dropped at home after a valid guardian handover (or under the self-drop rule). The server refuses otherwise, whatever the app sends.
+    if (body.action === "drop") for (const t of targets) gates.set(t.id, handoverGate(db, t.id));
   }
 
   const at = liveNow().toISOString();
@@ -279,9 +286,17 @@ export function applyDriverAction({ db, sqlite }: DbHandle, user: SessionUser, r
   sqlite.transaction(() => {
     for (const t of targets) {
       const tr = driverTransition(body.action, t.state)!;
-      const extra = body.action === "cant_do" ? { reason: body.reason, note: body.note ?? null, previousRouteId: routeId } : {};
+      const gate = gates.get(t.id);
+      const extra: Record<string, unknown> =
+        body.action === "cant_do" ? { reason: body.reason, note: body.note ?? null, previousRouteId: routeId }
+        : body.action === "board" ? { boardedBy: body.boardedBy ?? "tap" }
+        : gate?.method ? { handover: { method: gate.method, guardianId: gate.receiver?.guardianId ?? null } }
+        : {};
       record(t, tr.to, tr.event, keyFor(t.id), extra);
     }
+
+    // Arriving at a child's home starts the clock on the handover codes (and sends them if they have not gone out yet).
+    if (body.action === "arrive") for (const c of changes) if (c.eventType === "arrived_destination") onArrivedHome(db, c.tripId, at);
 
     // Once the last pickup is resolved, riders who boarded are on their way.
     if (body.action === "board" || body.action === "no_show") {
@@ -320,7 +335,11 @@ export function applyDriverAction({ db, sqlite }: DbHandle, user: SessionUser, r
 
     // Tell the riders and guardians. The text states only what has happened.
     for (const c of changes) {
-      notifyTripEvent(db, { eventId: c.eventId, type: c.eventType as TripEventType, tripId: c.tripId, at, context: { driverName: driver.name } });
+      const gate = gates.get(c.tripId);
+      notifyTripEvent(db, {
+        eventId: c.eventId, type: c.eventType as TripEventType, tripId: c.tripId, at,
+        context: { driverName: driver.name, ...(gate?.receiver ? { receiverName: gate.receiver.name } : {}), ...(gate?.method === "self_drop" ? { selfDrop: true } : {}) },
+      });
     }
 
     // A finished route stops being tracked, and its last position is deleted: location is only kept while a trip is active.

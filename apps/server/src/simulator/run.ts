@@ -103,6 +103,7 @@ export async function runSimulation(opts: SimOptions): Promise<SimSummary> {
     let distance = 0;
     log(`Driving ${Math.round(path.totalMeters)} m at about ${opts.speedKmph} km/h, a location every ${opts.intervalMs / 1000} s (Demo: simulated GPS).`);
 
+    let waitingForHandover = false;
     // The automatic driver: at a stop, do what the driver app's big button would do, until the next stop is somewhere else.
     const actAtStop = async (here: { lat: number; lng: number }): Promise<boolean> => {
       let acted = false;
@@ -115,7 +116,17 @@ export async function runSimulation(opts: SimOptions): Promise<SimSummary> {
         if (stopSeq !== null && n.stopSeq !== stopSeq) break;
         stopSeq = n.stopSeq;
         const a = n.primary.action;
-        await client.act(routeId, { action: a, tripIds: n.primary.tripIds, idempotencyKey: randomUUID(), location: here });
+        try {
+          await client.act(routeId, { action: a, tripIds: n.primary.tripIds, idempotencyKey: randomUUID(), location: here });
+        } catch (e) {
+          // A home drop-off needs a guardian's code. The simulator is a driver client and cannot read a family's SMS, so it waits for a person.
+          if (/handover/i.test(String(e))) {
+            if (!waitingForHandover) log("At a home drop-off: the guardian handover has to be done in the driver app. The simulator cannot read a family's SMS, so it waits here.");
+            waitingForHandover = true;
+            break;
+          }
+          throw e;
+        }
         summary.actions.push(a);
         log(`${n.title}: ${n.primary.label}`);
         acted = true;
@@ -146,7 +157,8 @@ export async function runSimulation(opts: SimOptions): Promise<SimSummary> {
         const v = await refresh();
         const dist = v.next?.distanceMeters ?? null;
         near = dist !== null && dist <= 100;
-        holding = !opts.auto && dist !== null && dist <= ARRIVE_WITHIN_METERS;
+        if (dist === null || dist > ARRIVE_WITHIN_METERS) waitingForHandover = false;
+        holding = (!opts.auto || waitingForHandover) && dist !== null && dist <= ARRIVE_WITHIN_METERS;
         if (v.completed) {
           summary.completed = true;
           summary.reason = "Route finished.";

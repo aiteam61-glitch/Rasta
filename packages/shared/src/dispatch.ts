@@ -19,13 +19,14 @@ export const DISPATCH_CONFIG = {
 /** A larger vehicle may stand in for a smaller one that was booked (an auto rider can ride in a car or van), never the other way round. */
 export const VEHICLE_RANK = { auto: 1, car: 2, van: 3 } as const;
 
-export const INCIDENT_KINDS = ["driver_cancelled", "vehicle_issue", "delay", "safety", "other"] as const;
+export const INCIDENT_KINDS = ["driver_cancelled", "vehicle_issue", "delay", "safety", "handover", "other"] as const;
 export type IncidentKind = (typeof INCIDENT_KINDS)[number];
 export const INCIDENT_KIND_LABELS: Record<IncidentKind, string> = {
   driver_cancelled: "Driver cancelled",
   vehicle_issue: "Vehicle issue",
   delay: "Route delay",
   safety: "Safety concern",
+  handover: "Handover not completed",
   other: "Other",
 };
 

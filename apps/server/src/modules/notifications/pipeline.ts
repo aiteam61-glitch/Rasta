@@ -26,6 +26,10 @@ export interface NoticeContext {
   previousDriverName?: string;
   /** Expected pickup, ISO UTC, from the rebuilt route. */
   pickupAt?: string;
+  /** The guardian who received the child at home, after a verified handover. */
+  receiverName?: string;
+  /** The child went home under the self-drop rule the parent chose. */
+  selfDrop?: boolean;
 }
 
 export interface TripNotice {
@@ -90,7 +94,10 @@ export function describeTripEvent(type: TripEventType, who: Who, at: string, c: 
     case "arrived_destination":
       return normal(outbound ? `Arrived at ${who.destination}` : "Arrived home", outbound ? `${n} arrived at ${who.destination} at ${time}.` : `${n} arrived home at ${time}.`);
     case "dropped":
-      return normal("Trip completed", `${n}'s trip was completed at ${time}.`);
+      return normal(
+        "Trip completed",
+        `${n}'s trip was completed at ${time}.${c.receiverName ? ` ${n} was received by ${c.receiverName}.` : c.selfDrop ? ` ${n} went home on their own under the self-drop rule you chose.` : ""}`,
+      );
     case "no_show":
       return normal("Missed pickup", `${driver} waited at the pickup point but ${n} was marked as a no-show at ${time}. Contact support if this is a mistake.`);
     case "skipped":

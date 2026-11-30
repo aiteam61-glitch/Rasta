@@ -14,5 +14,7 @@ export const config = {
   tripJobEnabled: (process.env.TRIP_JOB ?? "on") !== "off",
   /** Default 21:30 Asia/Kolkata, so tomorrow's trips exist before the night planner runs. */
   tripJobCron: process.env.TRIP_JOB_CRON ?? "30 21 * * *",
+  /** Signs the QR codes on children's ID cards. Demo value: set QR_SECRET for anything else. */
+  qrSecret: process.env.QR_SECRET ?? "rasta-demo-qr-secret",
   isProduction: process.env.NODE_ENV === "production",
 };
