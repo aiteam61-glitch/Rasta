@@ -1,0 +1,31 @@
+import type { DbHandle, Sqlite } from "./client.js";
+import { seedDatabase } from "./seed/index.js";
+
+/** Tables wiped on reset. `sessions` is deliberately kept: seeded user ids are stable, so existing sign-ins stay valid. */
+const WIPE_ORDER = [
+  "location_pings", "trip_events", "notifications", "credits", "invoices", "route_stops", "trips", "route_plans",
+  "pool_approvals", "subscriptions", "pools", "consents", "guardians", "children", "rosters", "calendar_entries",
+  "documents", "drivers", "vehicles", "riders", "audit_logs", "users", "organisations", "places",
+] as const;
+
+export function wipeData(sqlite: Sqlite): void {
+  for (const table of WIPE_ORDER) sqlite.prepare(`DELETE FROM ${table}`).run();
+}
+
+/** Wipe and reseed in one transaction. Same seed in, same rows out. */
+export function resetAndSeed({ db, sqlite }: DbHandle): void {
+  // Foreign keys are switched off while the wipe and reload run, then verified before commit.
+  sqlite.pragma("foreign_keys = OFF");
+  try {
+    sqlite.transaction(() => {
+      wipeData(sqlite);
+      seedDatabase(db);
+      const violations = sqlite.pragma("foreign_key_check") as unknown[];
+      if (violations.length > 0) throw new Error(`Seed left ${violations.length} foreign key violation(s)`);
+      // Sessions of users that no longer exist cannot stay valid.
+      sqlite.prepare("DELETE FROM sessions WHERE user_id NOT IN (SELECT id FROM users)").run();
+    })();
+  } finally {
+    sqlite.pragma("foreign_keys = ON");
+  }
+}

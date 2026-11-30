@@ -1,15 +1,32 @@
 import cors from "cors";
-import express from "express";
+import express, { type ErrorRequestHandler } from "express";
+import { authRouter } from "./auth/routes.js";
+import { checkOrigin, loadSession } from "./auth/middleware.js";
 import { config } from "./config.js";
+import type { DbHandle } from "./db/client.js";
+import { sendError } from "./http.js";
+import { apiRouter } from "./routes/api.js";
 
-export function createApp() {
+export function createApp(handle: DbHandle) {
   const app = express();
-  app.use(cors({ origin: config.webOrigin }));
-  app.use(express.json());
+  app.set("trust proxy", false);
+  app.use(cors({ origin: config.webOrigin, credentials: true }));
+  app.use(express.json({ limit: "100kb" }));
+  app.use(checkOrigin);
+  app.use(loadSession(handle.db));
 
   app.get("/health", (_req, res) => {
-    res.json({ status: "ok", service: "rasta-server", time: new Date().toISOString() });
+    res.json({ status: "ok", service: "rasta-server", demoMode: config.demoMode, time: new Date().toISOString() });
   });
 
+  app.use("/auth", authRouter(handle.db));
+  app.use("/api", apiRouter(handle));
+
+  app.use((_req, res) => sendError(res, 404, "not_found", "Not found."));
+  const onError: ErrorRequestHandler = (err, _req, res, _next) => {
+    console.error("[server] unhandled error", err);
+    sendError(res, 500, "internal_error", "Something went wrong on our side. Please try again.");
+  };
+  app.use(onError);
   return app;
 }

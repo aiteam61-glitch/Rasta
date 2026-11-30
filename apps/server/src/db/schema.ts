@@ -1,0 +1,466 @@
+import { sql } from "drizzle-orm";
+import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+
+/**
+ * Conventions
+ * - Text primary keys. Seed uses stable readable ids so runs are deterministic.
+ * - Timestamps are ISO-8601 UTC strings. Dates are "YYYY-MM-DD", times of day are "HH:MM" (local, Asia/Kolkata).
+ * - Money is integer paise.
+ * - Enum-like text columns use the allowed values documented beside them.
+ */
+
+const createdAt = () => text("created_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`);
+
+// ---- Identity, tenants, sessions ------------------------------------------------------------
+
+export const organisations = sqliteTable("organisations", {
+  id: text("id").primaryKey(),
+  type: text("type", { enum: ["school", "company"] }).notNull(),
+  name: text("name").notNull(),
+  placeId: text("place_id"),
+  createdAt: createdAt(),
+});
+
+export const users = sqliteTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    phone: text("phone").notNull(), // E.164, fictitious in demo
+    name: text("name").notNull(),
+    role: text("role", { enum: ["parent", "adult", "driver", "school_admin", "hr_admin", "ops_admin"] }).notNull(),
+    /** Tenant for school_admin / hr_admin; null for everyone else. */
+    organisationId: text("organisation_id").references(() => organisations.id),
+    active: integer("active", { mode: "boolean" }).notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("users_phone_uq").on(t.phone)],
+);
+
+export const sessions = sqliteTable(
+  "sessions",
+  {
+    id: text("id").primaryKey(),
+    /** SHA-256 of the opaque cookie token; the raw token is never stored. */
+    tokenHash: text("token_hash").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    method: text("method", { enum: ["demo_otp", "demo_switch"] }).notNull(),
+    createdAt: createdAt(),
+    expiresAt: text("expires_at").notNull(),
+  },
+  (t) => [uniqueIndex("sessions_token_uq").on(t.tokenHash), index("sessions_user_idx").on(t.userId)],
+);
+
+// ---- Places ---------------------------------------------------------------------------------
+
+export const places = sqliteTable("places", {
+  id: text("id").primaryKey(),
+  label: text("label").notNull(),
+  kind: text("kind", { enum: ["home", "school", "workplace", "depot", "stop"] }).notNull(),
+  address: text("address").notNull(),
+  locality: text("locality").notNull(),
+  lat: real("lat").notNull(),
+  lng: real("lng").notNull(),
+});
+
+// ---- Riders, children, guardians, consent -----------------------------------------------------
+
+export const riders = sqliteTable(
+  "riders",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind", { enum: ["child", "adult"] }).notNull(),
+    name: text("name").notNull(),
+    /** Adult riders are their own user; children have no account in the MVP. */
+    userId: text("user_id").references(() => users.id),
+    organisationId: text("organisation_id").references(() => organisations.id), // school or employer
+    homePlaceId: text("home_place_id").references(() => places.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("riders_user_idx").on(t.userId), index("riders_org_idx").on(t.organisationId)],
+);
+
+export const children = sqliteTable("children", {
+  riderId: text("rider_id")
+    .primaryKey()
+    .references(() => riders.id),
+  schoolId: text("school_id")
+    .notNull()
+    .references(() => organisations.id),
+  grade: integer("grade").notNull(),
+  /** Siblings share a family_key; used for sibling grouping and household access checks. */
+  familyKey: text("family_key").notNull(),
+});
+
+export const guardians = sqliteTable(
+  "guardians",
+  {
+    id: text("id").primaryKey(),
+    childRiderId: text("child_rider_id")
+      .notNull()
+      .references(() => riders.id),
+    /** Set when the guardian has an account (a parent user). Null for authorised contacts without an account. */
+    userId: text("user_id").references(() => users.id),
+    name: text("name").notNull(),
+    phone: text("phone").notNull(),
+    relation: text("relation").notNull(),
+    isPrimary: integer("is_primary", { mode: "boolean" }).notNull().default(false),
+    /** May complete the evening handover (demo verification flow). */
+    authorisedHandover: integer("authorised_handover", { mode: "boolean" }).notNull().default(true),
+  },
+  (t) => [index("guardians_child_idx").on(t.childRiderId), index("guardians_user_idx").on(t.userId)],
+);
+
+export const consents = sqliteTable(
+  "consents",
+  {
+    id: text("id").primaryKey(),
+    subjectRiderId: text("subject_rider_id")
+      .notNull()
+      .references(() => riders.id),
+    consentingUserId: text("consenting_user_id")
+      .notNull()
+      .references(() => users.id),
+    scope: text("scope", { enum: ["location_tracking", "pooling", "data_processing"] }).notNull(),
+    version: text("version").notNull(),
+    grantedAt: text("granted_at").notNull(),
+    revokedAt: text("revoked_at"),
+  },
+  (t) => [index("consents_subject_idx").on(t.subjectRiderId)],
+);
+
+// ---- Calendars and rosters ----------------------------------------------------------------------
+
+export const calendarEntries = sqliteTable(
+  "calendar_entries",
+  {
+    id: text("id").primaryKey(),
+    organisationId: text("organisation_id")
+      .notNull()
+      .references(() => organisations.id),
+    date: text("date").notNull(),
+    type: text("type", { enum: ["holiday", "exam", "half_day", "closure"] }).notNull(),
+    note: text("note").notNull(),
+    /** For half_day / exam: adjusted dismissal time ("HH:MM"). */
+    dismissalTime: text("dismissal_time"),
+  },
+  (t) => [uniqueIndex("calendar_org_date_uq").on(t.organisationId, t.date)],
+);
+
+/** One row per employee per date: the monthly roster. */
+export const rosters = sqliteTable(
+  "rosters",
+  {
+    id: text("id").primaryKey(),
+    organisationId: text("organisation_id")
+      .notNull()
+      .references(() => organisations.id),
+    riderId: text("rider_id")
+      .notNull()
+      .references(() => riders.id),
+    month: text("month").notNull(), // YYYY-MM
+    date: text("date").notNull(),
+    shift: text("shift", { enum: ["day", "evening", "night", "weekly_off", "leave"] }).notNull(),
+    shiftStart: text("shift_start"),
+    shiftEnd: text("shift_end"),
+    note: text("note"),
+  },
+  (t) => [uniqueIndex("rosters_rider_date_uq").on(t.riderId, t.date), index("rosters_org_month_idx").on(t.organisationId, t.month)],
+);
+
+// ---- Supply: drivers, vehicles, documents ------------------------------------------------------------
+
+export const vehicles = sqliteTable("vehicles", {
+  id: text("id").primaryKey(),
+  type: text("type", { enum: ["auto", "van", "car"] }).notNull(),
+  registration: text("registration").notNull(), // placeholder registration, not real
+  /** Usable passenger seats, excluding the driver. */
+  capacity: integer("capacity").notNull(),
+  state: text("state", { enum: ["active", "unavailable", "suspended", "retired"] }).notNull(),
+});
+
+export const drivers = sqliteTable(
+  "drivers",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    name: text("name").notNull(),
+    state: text("state", {
+      enum: ["invited", "documents_pending", "under_review", "approved", "unavailable", "suspended", "inactive"],
+    }).notNull(),
+    isStandby: integer("is_standby", { mode: "boolean" }).notNull().default(false),
+    vehicleId: text("vehicle_id").references(() => vehicles.id),
+    /** Seeded 0-1 reliability score (demo data). */
+    reliability: real("reliability").notNull(),
+    homePlaceId: text("home_place_id").references(() => places.id),
+  },
+  (t) => [uniqueIndex("drivers_user_uq").on(t.userId)],
+);
+
+export const documents = sqliteTable(
+  "documents",
+  {
+    id: text("id").primaryKey(),
+    ownerType: text("owner_type", { enum: ["driver", "vehicle"] }).notNull(),
+    ownerId: text("owner_id").notNull(),
+    docType: text("doc_type", { enum: ["licence", "badge", "insurance", "permit", "fitness"] }).notNull(),
+    /** Placeholder reference, never a real document number. */
+    reference: text("reference").notNull(),
+    validUntil: text("valid_until").notNull(),
+    status: text("status", { enum: ["valid", "expired", "under_review", "missing"] }).notNull(),
+  },
+  (t) => [index("documents_owner_idx").on(t.ownerType, t.ownerId)],
+);
+
+// ---- Pools -----------------------------------------------------------------------------------------
+
+export const pools = sqliteTable("pools", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  kind: text("kind", { enum: ["school", "commute"] }).notNull(),
+  status: text("status", { enum: ["active", "paused"] }).notNull(),
+  maxDetourMinutes: integer("max_detour_minutes").notNull(),
+});
+
+export const poolApprovals = sqliteTable(
+  "pool_approvals",
+  {
+    id: text("id").primaryKey(),
+    poolId: text("pool_id")
+      .notNull()
+      .references(() => pools.id),
+    riderId: text("rider_id")
+      .notNull()
+      .references(() => riders.id),
+    approvedByUserId: text("approved_by_user_id")
+      .notNull()
+      .references(() => users.id),
+    approvedAt: text("approved_at").notNull(),
+  },
+  (t) => [uniqueIndex("pool_approvals_uq").on(t.poolId, t.riderId)],
+);
+
+// ---- Subscriptions and billing -------------------------------------------------------------------------
+
+export const subscriptions = sqliteTable(
+  "subscriptions",
+  {
+    id: text("id").primaryKey(),
+    riderId: text("rider_id")
+      .notNull()
+      .references(() => riders.id),
+    /** Who manages and pays: the parent, or the adult rider. */
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => users.id),
+    plan: text("plan", { enum: ["fixed_commute", "school_return", "corporate_roster", "flexible_days", "direct_low_pooling"] }).notNull(),
+    state: text("state", {
+      enum: ["draft", "pending_confirmation", "active", "paused", "payment_overdue", "cancellation_pending", "cancelled", "expired"],
+    }).notNull(),
+    originPlaceId: text("origin_place_id")
+      .notNull()
+      .references(() => places.id),
+    destinationPlaceId: text("destination_place_id")
+      .notNull()
+      .references(() => places.id),
+    /** JSON array of ISO weekdays, 1 = Monday. Roster plans derive days from rosters instead. */
+    serviceDays: text("service_days").notNull(),
+    /** Outbound (origin to destination) pickup window, "HH:MM". */
+    outboundStart: text("outbound_start").notNull(),
+    outboundEnd: text("outbound_end").notNull(),
+    /** Return pickup window at the destination, "HH:MM". */
+    returnStart: text("return_start").notNull(),
+    returnEnd: text("return_end").notNull(),
+    vehicleClass: text("vehicle_class", { enum: ["auto", "van", "car"] }).notNull(),
+    mode: text("mode", { enum: ["solo", "pool"] }).notNull(),
+    poolId: text("pool_id").references(() => pools.id),
+    monthlyPricePaise: integer("monthly_price_paise").notNull(),
+    startDate: text("start_date").notNull(),
+    endDate: text("end_date"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("subscriptions_rider_idx").on(t.riderId), index("subscriptions_owner_idx").on(t.ownerUserId)],
+);
+
+export const invoices = sqliteTable(
+  "invoices",
+  {
+    id: text("id").primaryKey(),
+    subscriptionId: text("subscription_id")
+      .notNull()
+      .references(() => subscriptions.id),
+    periodStart: text("period_start").notNull(),
+    periodEnd: text("period_end").notNull(),
+    amountPaise: integer("amount_paise").notNull(),
+    creditsAppliedPaise: integer("credits_applied_paise").notNull().default(0),
+    status: text("status", { enum: ["preview", "pending", "paid", "failed", "refunded", "disputed"] }).notNull(),
+    /** Always true in the prototype: payments are simulated and shown with a Demo label. */
+    simulated: integer("simulated", { mode: "boolean" }).notNull().default(true),
+    paidAt: text("paid_at"),
+  },
+  (t) => [uniqueIndex("invoices_sub_period_uq").on(t.subscriptionId, t.periodStart)],
+);
+
+/** Append-only credit ledger. Corrections are new rows with reversal_of set. */
+export const credits = sqliteTable(
+  "credits",
+  {
+    id: text("id").primaryKey(),
+    subscriptionId: text("subscription_id")
+      .notNull()
+      .references(() => subscriptions.id),
+    tripId: text("trip_id"),
+    reason: text("reason").notNull(),
+    amountPaise: integer("amount_paise").notNull(),
+    actorUserId: text("actor_user_id").references(() => users.id),
+    reversalOf: text("reversal_of"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("credits_sub_idx").on(t.subscriptionId)],
+);
+
+// ---- Trips, routes, events, tracking --------------------------------------------------------------------
+
+export const routePlans = sqliteTable(
+  "route_plans",
+  {
+    id: text("id").primaryKey(),
+    serviceDate: text("service_date").notNull(),
+    direction: text("direction", { enum: ["outbound", "return"] }).notNull(),
+    driverId: text("driver_id").references(() => drivers.id),
+    vehicleId: text("vehicle_id").references(() => vehicles.id),
+    status: text("status", { enum: ["draft", "published", "locked", "completed", "cancelled"] }).notNull(),
+    /** Human-readable assignment rationale (PRD DSP-05). */
+    explanation: text("explanation").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("route_plans_date_idx").on(t.serviceDate), index("route_plans_driver_idx").on(t.driverId)],
+);
+
+export const trips = sqliteTable(
+  "trips",
+  {
+    id: text("id").primaryKey(),
+    subscriptionId: text("subscription_id")
+      .notNull()
+      .references(() => subscriptions.id),
+    riderId: text("rider_id")
+      .notNull()
+      .references(() => riders.id),
+    serviceDate: text("service_date").notNull(),
+    direction: text("direction", { enum: ["outbound", "return"] }).notNull(),
+    windowStart: text("window_start").notNull(),
+    windowEnd: text("window_end").notNull(),
+    state: text("state", {
+      enum: [
+        "scheduled", "assigned", "reassigned", "en_route", "at_pickup", "boarded", "in_transit",
+        "at_destination", "completed", "skipped", "cancelled", "no_show", "exception",
+      ],
+    }).notNull(),
+    routePlanId: text("route_plan_id").references(() => routePlans.id),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("trips_sub_date_dir_uq").on(t.subscriptionId, t.serviceDate, t.direction),
+    index("trips_rider_date_idx").on(t.riderId, t.serviceDate),
+    index("trips_plan_idx").on(t.routePlanId),
+  ],
+);
+
+export const routeStops = sqliteTable(
+  "route_stops",
+  {
+    id: text("id").primaryKey(),
+    routePlanId: text("route_plan_id")
+      .notNull()
+      .references(() => routePlans.id),
+    tripId: text("trip_id").references(() => trips.id),
+    seq: integer("seq").notNull(),
+    placeId: text("place_id")
+      .notNull()
+      .references(() => places.id),
+    stopType: text("stop_type", { enum: ["pickup", "dropoff"] }).notNull(),
+    plannedTime: text("planned_time").notNull(), // ISO UTC
+  },
+  (t) => [uniqueIndex("route_stops_plan_seq_uq").on(t.routePlanId, t.seq)],
+);
+
+/** Immutable operational timeline. idempotency_key makes driver actions and retries safe. */
+export const tripEvents = sqliteTable(
+  "trip_events",
+  {
+    id: text("id").primaryKey(),
+    tripId: text("trip_id")
+      .notNull()
+      .references(() => trips.id),
+    type: text("type", {
+      enum: ["assigned", "en_route", "arrived_pickup", "boarded", "no_show", "in_transit", "arrived_destination", "dropped", "cancelled", "reassigned", "deviation", "sos"],
+    }).notNull(),
+    actorUserId: text("actor_user_id").references(() => users.id),
+    idempotencyKey: text("idempotency_key").notNull(),
+    lat: real("lat"),
+    lng: real("lng"),
+    payload: text("payload"), // JSON
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("trip_events_idem_uq").on(t.idempotencyKey), index("trip_events_trip_idx").on(t.tripId, t.createdAt)],
+);
+
+export const locationPings = sqliteTable(
+  "location_pings",
+  {
+    id: text("id").primaryKey(),
+    routePlanId: text("route_plan_id")
+      .notNull()
+      .references(() => routePlans.id),
+    driverId: text("driver_id")
+      .notNull()
+      .references(() => drivers.id),
+    lat: real("lat").notNull(),
+    lng: real("lng").notNull(),
+    /** Seeded and simulator pings are synthetic; flagged so the UI can label them Demo. */
+    simulated: integer("simulated", { mode: "boolean" }).notNull().default(true),
+    recordedAt: text("recorded_at").notNull(),
+  },
+  (t) => [index("pings_plan_time_idx").on(t.routePlanId, t.recordedAt)],
+);
+
+// ---- Notifications and audit ------------------------------------------------------------------------------
+
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    tripId: text("trip_id").references(() => trips.id),
+    type: text("type").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    /** Prevents duplicate notifications for the same event and recipient on retry. */
+    dedupeKey: text("dedupe_key").notNull(),
+    readAt: text("read_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("notifications_dedupe_uq").on(t.dedupeKey), index("notifications_user_idx").on(t.userId, t.createdAt)],
+);
+
+export const auditLogs = sqliteTable(
+  "audit_logs",
+  {
+    id: text("id").primaryKey(),
+    actorUserId: text("actor_user_id").references(() => users.id),
+    action: text("action").notNull(),
+    entityType: text("entity_type").notNull(),
+    entityId: text("entity_id"),
+    before: text("before"), // JSON
+    after: text("after"), // JSON
+    reason: text("reason"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("audit_entity_idx").on(t.entityType, t.entityId)],
+);
