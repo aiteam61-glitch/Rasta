@@ -1,4 +1,21 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
+
+/**
+ * Loads a `.env` file if there is one (the repository root's, or apps/server's), so `cp .env.example .env` works.
+ * Variables already set in the shell win over the file, and tests never read it, so they stay repeatable.
+ */
+if (!process.env.VITEST) {
+  for (const file of [path.resolve(process.cwd(), ".env"), path.resolve(process.cwd(), "../../.env")]) {
+    if (existsSync(file)) {
+      try {
+        process.loadEnvFile(file);
+      } catch (e) {
+        console.error(`[config] could not read ${file}`, e);
+      }
+    }
+  }
+}
 
 /** Scripts run with apps/server as the working directory (npm workspaces), so paths resolve from there. */
 export const config = {

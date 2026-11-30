@@ -3,14 +3,32 @@
 Managed recurring commute subscriptions (hackathon prototype). See `CLAUDE.md` for rules and `docs/` for the PRD.
 
 ## Setup
-Requires Node 20+.
+**You need:** [Node.js](https://nodejs.org) 20.12 or newer (22 or 24 recommended) and Git. Nothing else: the database is a SQLite file the app creates itself, and there are no accounts or keys to obtain.
 
 ```
+git clone https://github.com/aiteam61-glitch/Rasta.git
+cd Rasta
 npm install
-npm run dev        # server on :4000, web on :5173
+npm run dev        # API on http://localhost:4000, web app on http://localhost:5173
 ```
 
-On first start in demo mode the server creates `apps/server/data/rasta.db`, applies migrations and loads the seed.
+Open <http://localhost:5173/login>. On first start the server creates `apps/server/data/rasta.db`, applies the migrations and loads the fictitious demo data, so there is nothing else to run. Pick a person in the role switcher (parent, driver, operations) or sign in with a seeded phone number and the fixed demo code `123456`.
+
+**Optional settings.** Every setting has a working default. To change one, copy the template and edit it:
+
+```
+cp .env.example .env            # PowerShell: Copy-Item .env.example .env
+```
+
+`.env` is read by both the API and the web app, is ignored by git, and never overrides a variable you set in your shell. `.env.example` lists every variable with a comment. There are no real secrets in this repository: the one secret-like default (`QR_SECRET`) is a public demo value, and everything the app shows is fictitious.
+
+**Check it works.** `npm run typecheck`, `npm run lint`, `npm run test` and `npm run build` should all pass on a fresh clone. Tests use their own in-memory database and the pinned demo clock, so they never touch `rasta.db` or your `.env`.
+
+**Start again from scratch.** `npm run db:reset` deletes the database file and rebuilds it from the seed; `npm run seed` reloads the demo data and keeps sign-ins.
+
+**A quick tour (about two minutes).** Sign in as operations and run the planner on `/ops/planner` for the demo date (30 Nov 2026, the date `FIXED_CLOCK` pins), then open `/ops/live` and `/ops/economics`. Sign in as a driver (Ramesh Kumar), press **Start route**, and in a second terminal run `npm run simulate` to stream a simulated position. Sign in as the parent Sunita Rao to follow the ride at `/rider/today`, and open `/demo/sms` to see the simulated handover codes.
+
+**Troubleshooting.** *Port already in use:* set `PORT` (and `WEB_ORIGIN` / `VITE_API_URL` if you moved the web app). *`better-sqlite3` fails to install:* use an LTS Node version, or install your platform's C++ build tools. *Sign-in works but data looks empty:* run `npm run db:reset`.
 
 ## Scripts (repo root)
 | Script | What it does |
@@ -34,29 +52,35 @@ Reset from the UI or API: sign in as the operations admin and use **Reset demo d
 - Sessions are opaque httpOnly cookies (only a hash is stored). Roles are enforced in backend middleware; parents and adults only see riders they are linked to.
 
 ## Environment variables (all optional)
+The same list, with comments, is in `.env.example`. Read from the environment, or from `.env` in the repository root.
+
 | Variable | Default | Used by |
 |---|---|---|
 | `PORT` | `4000` | server |
 | `WEB_ORIGIN` | `http://localhost:5173` | server (CORS with credentials, Socket.IO, origin check) |
-| `DATABASE_PATH` | `apps/server/data/rasta.db` | server |
-| `DEMO_MODE` | `true` | server (demo sign-in, role switcher, reset endpoint) |
+| `DATABASE_PATH` | `data/rasta.db` (relative to `apps/server`) | server |
+| `MIGRATIONS_FOLDER` | `drizzle` (relative to `apps/server`) | server |
+| `DEMO_MODE` | `true` | server (demo sign-in, role switcher, reset endpoint, Demo SMS panel) |
+| `FIXED_CLOCK` | `true` | server (pins "now" to 2026-11-30 06:00 IST for repeatable results) |
 | `TRIP_JOB` | `on` | server (`off` disables the nightly trip generation job) |
 | `TRIP_JOB_CRON` | `30 21 * * *` | server (when the nightly job runs, Asia/Kolkata) |
-| `FIXED_CLOCK` | `true` | server (pins "now" to 2026-11-30 06:00 IST for repeatable results) |
-| `VITE_API_URL` | `http://localhost:4000` | web |
+| `QR_SECRET` | `rasta-demo-qr-secret` (public demo value) | server (signs the QR codes on children's ID cards) |
+| `NODE_ENV` | unset | server (`production` makes the session cookie secure) |
+| `API_URL` | `http://localhost:4000` | driver simulator |
+| `VITE_API_URL` | `http://localhost:4000` | web (public: never put a secret in a `VITE_` variable) |
 
 ## Layout
 `apps/web` (React; `/login`, `/rider` with `today` and `onboarding`, `/driver`, `/ops`), `apps/server` (Express + Socket.IO; `src/db` schema, migrations in `drizzle/`, seed; `src/auth`; `src/services`), `packages/shared` (roles, trip states, event types, auth schemas).
 
 ## Seeded scenario (all fictitious)
-Demo "today" is Monday 30 Nov 2026, 06:00 IST (before the first pickup). One neighbourhood, four localities; one school (holiday 3 Dec, exam day 7 Dec, half day 10 Dec); one company with a Nov-Dec roster; 6 drivers (one with a licence that lapsed 29 Nov, one standby); 8 children (two sibling pairs, three pool-approved); 7 employees (day, evening, night, weekly off, leave); completed trips for 24-29 Nov, plus the trips the nightly generator created for 30 Nov to 6 Dec. Facts the generator respects: a pause (Diya, 4 Dec), an approved skip with its credit (Kabir's return, 2 Dec) and an approved leave (Karthik, 4 Dec). The planner comes in a later milestone.
+Demo "today" is Monday 30 Nov 2026, 06:00 IST (before the first pickup). One neighbourhood, four localities; one school (holiday 3 Dec, exam day 7 Dec, half day 10 Dec); one company with a Nov-Dec roster; 6 drivers (one with a licence that lapsed 29 Nov, one standby); 8 children (two sibling pairs, three pool-approved); 7 employees (day, evening, night, weekly off, leave); completed trips for 24-29 Nov, plus the trips the nightly generator created for 30 Nov to 6 Dec. Facts the generator respects: a pause (Diya, 4 Dec), an approved skip with its credit (Kabir's return, 2 Dec) and an approved leave (Karthik, 4 Dec).
 
 ## Rider onboarding
 Sign in with any new phone number and the fixed code to get a fresh account, or use **Add another commute** on `/rider/today`. The first screen asks "Who is this commute for?" and runs one of two 6-step paths:
 - **School:** about you and your child, home address, guardians and handover rule, schedule, service and price, consent and Demo payment.
 - **Work:** about you, home address, employer (list or HR code `BRIGHT26`, Demo), shift pattern, schedule and ride type with an optional safety contact, consent and Demo payment.
 
-Progress is saved on the server after every step, so a reload or a later sign-in resumes where you stopped. Addresses come from seeded places (no live geocoder); a pin outside the pilot ring (2.5 km around the seeded neighbourhood) sends the user to a waitlist. Prices come from `packages/shared/src/pricing-config.ts` (distance band, vehicle, mode, trips a month, and a placeholder tax percentage). Confirming creates the rider, guardians, home place, consents, subscription, a simulated invoice and payment, and opens `/rider/today`. Trip generation comes next, so no trips exist yet; Today shows the plan and a 7-day preview with a reason for every day without a trip.
+Progress is saved on the server after every step, so a reload or a later sign-in resumes where you stopped. Addresses come from seeded places (no live geocoder); a pin outside the pilot ring (2.5 km around the seeded neighbourhood) sends the user to a waitlist. Prices come from `packages/shared/src/pricing-config.ts` (distance band, vehicle, mode, trips a month, and a placeholder tax percentage). Confirming creates the rider, guardians, home place, consents, subscription, a simulated invoice and payment, and opens `/rider/today`. Trips are created by the nightly generator, and Today shows the plan, the next trips and a 7-day preview with a reason for every day without a trip.
 
 ## Trip generation
 `POST /api/ops/generate-trips?date=YYYY-MM-DD&days=7` (operations admin; also a button on `/ops`) creates trip instances for every active subscription for `days` days starting at `date` (default: tomorrow, 7 days, max 14; the date cannot be in the past). A nightly job (node-cron, default 21:30 IST) runs the same generation for the next 7 days, and confirming onboarding generates the first week for that subscription straight away. Safe to run repeatedly.
