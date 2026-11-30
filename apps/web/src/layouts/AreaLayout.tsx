@@ -3,6 +3,7 @@ import { ROLE_HOME_AREA, ROLE_LABELS, type AppArea } from "@rasta/shared";
 import { useAuth } from "../auth";
 import { DemoBadge } from "../components/DemoBadge";
 import { useDriverDark } from "../features/driver/theme";
+import { useNotifications } from "../features/notifications/notifications";
 
 /**
  * Frontend mirror of the backend role gate: redirects signed-out visitors and explains wrong-role access.
@@ -12,6 +13,7 @@ export function AreaLayout({ area, title }: { area: AppArea; title: string }) {
   const { user, loading, signOut } = useAuth();
   const navigate = useNavigate();
   const [dark, toggleDark] = useDriverDark();
+  const { unread } = useNotifications();
 
   if (loading) return <p className="p-6 text-slate-600" role="status">Checking your session…</p>;
   if (!user) return <Navigate to="/login" replace />;
@@ -30,6 +32,11 @@ export function AreaLayout({ area, title }: { area: AppArea; title: string }) {
             <span>
               {user.name} <span className="text-slate-500">({ROLE_LABELS[user.role]})</span>
             </span>
+          )}
+          {rider && allowed && (
+            <NavLink to="/rider/alerts" className="link-btn inline-flex items-center gap-1" aria-label={unread > 0 ? `Alerts, ${unread} unread` : "Alerts"}>
+              🔔 Alerts {unread > 0 && <span className="badge" data-testid="unread-badge">{unread}</span>}
+            </NavLink>
           )}
           {driver && <button type="button" className="link-btn" aria-pressed={dark} onClick={toggleDark}>{dark ? "Light mode" : "Dark mode"}</button>}
           <DemoBadge>Demo session</DemoBadge>

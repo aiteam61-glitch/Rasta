@@ -3,15 +3,15 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import {
   CANT_DO_LABELS, GEOFENCE_METERS, TRIP_STATE_LABELS, addDays,
   type DriverActionName, type DriverActionRequest, type DriverActionResult, type DriverRouteView, type DriverRoutesResponse, type DriverStopView,
-  type LivePosition, type NextStepView, type SessionUser, type TripState,
+  type LivePosition, type NextStepView, type SessionUser, type TripEventType, type TripState,
 } from "@rasta/shared";
 import { liveNow, todayIst } from "../../clock.js";
 import type { Db, DbHandle } from "../../db/client.js";
 import {
-  auditLogs, driverPositions, drivers, notifications, places, riders, routePlans, routeStops, subscriptions, tripEvents, trips, users, vehicles,
+  auditLogs, driverPositions, drivers, notifications, places, riders, routePlans, routeStops, tripEvents, trips, vehicles,
 } from "../../db/schema.js";
 import { HttpError } from "../../http.js";
-import { recipientsFor } from "../../services/recipients.js";
+import { notifyTripEvent, opsUserIds, queueForPush } from "../notifications/pipeline.js";
 import { densifyPath, distanceMeters, etaMinutes, isStale } from "../tracking/geo.js";
 import {
   FINAL_STATES, autoInTransit, driverTransition, nextStop, primaryAction, refusalMessage, ridersToSetInTransit, routeFinished, routeStarted, stopDone,
@@ -288,26 +288,19 @@ export function applyDriverAction({ db, sqlite }: DbHandle, user: SessionUser, r
         id: `aud_${randomUUID()}`, actorUserId: user.id, action: "driver.cant_do", entityType: "route_plan", entityId: routeId, before: JSON.stringify({ status: route.status }),
         after: JSON.stringify({ status: "cancelled", reason: body.reason, trips: targets.map((t) => t.id) }), reason: `${CANT_DO_LABELS[body.reason]}${body.note ? `: ${body.note}` : ""}`, createdAt: at,
       }).run();
-      for (const op of db.select({ id: users.id }).from(users).where(eq(users.role, "ops_admin")).all()) {
-        db.insert(notifications).values({
-          id: `nt_${randomUUID()}`, userId: op.id, tripId: null, type: "driver_cant_do", title: `${driver.name} can't do a route`,
+      for (const opId of opsUserIds(db)) {
+        const row = {
+          id: `nt_${randomUUID()}`, userId: opId, tripId: null, type: "driver_cant_do", title: `${driver.name} can't do a route`,
           body: `Route ${routeId} on ${route.serviceDate} (${targets.length} rider${targets.length > 1 ? "s" : ""}): ${CANT_DO_LABELS[body.reason]}. A replacement has not been arranged.`,
-          dedupeKey: `cantdo:${routeId}:${op.id}`, readAt: null, createdAt: at,
-        }).onConflictDoNothing().run();
+          dedupeKey: `cantdo:${routeId}:${opId}`, priority: "high" as const, readAt: null, createdAt: at,
+        };
+        if (db.insert(notifications).values(row).onConflictDoNothing().run().changes > 0) queueForPush({ id: row.id, userId: opId, type: row.type, title: row.title, body: row.body, tripId: null, priority: "high", createdAt: at, readAt: null });
       }
     }
 
-    // Tell the riders. The text states only what has happened.
-    const subs = new Map(db.select().from(subscriptions).where(inArray(subscriptions.id, snap.trips.map((t) => t.subscriptionId))).all().map((s) => [s.id, s]));
+    // Tell the riders and guardians. The text states only what has happened.
     for (const c of changes) {
-      const trip = snap.trips.find((t) => t.id === c.tripId)!;
-      const note = notificationFor(c.eventType, trip.firstName, driver.name, trip.direction, at);
-      if (!note) continue;
-      for (const userId of recipientsFor(db, c.riderId, subs.get(trip.subscriptionId)!.ownerUserId)) {
-        db.insert(notifications).values({
-          id: `nt_${c.eventId}_${userId}`, userId, tripId: c.tripId, type: `trip_${c.eventType}`, title: note.title, body: note.body, dedupeKey: `evt:${c.eventId}:${userId}`, readAt: null, createdAt: at,
-        }).onConflictDoNothing().run();
-      }
+      notifyTripEvent(db, { eventId: c.eventId, type: c.eventType as TripEventType, tripId: c.tripId, at, context: { driverName: driver.name } });
     }
 
     // A finished route stops being tracked, and its last position is deleted: location is only kept while a trip is active.
@@ -321,20 +314,3 @@ export function applyDriverAction({ db, sqlite }: DbHandle, user: SessionUser, r
 
   return { result: { routeId, replayed: false, changes: changes.map((c) => ({ tripId: c.tripId, from: c.from, to: c.to, eventType: c.eventType })), route: buildRouteView(db, routeId) }, changes };
 }
-
-/** Plain, factual wording for each event. Nothing here claims a hand-over check or a replacement driver. */
-function notificationFor(event: string, firstName: string, driverName: string, direction: "outbound" | "return", at: string): { title: string; body: string } | null {
-  const time = istTime(new Date(at));
-  switch (event) {
-    case "en_route": return { title: "Driver is on the way", body: `${driverName} has started the route that includes ${firstName}.` };
-    case "arrived_pickup": return { title: "Driver has arrived", body: `${driverName} has arrived at the pickup point for ${firstName} (${time}).` };
-    case "boarded": return { title: `${firstName} has boarded`, body: `${firstName} boarded at ${time}.` };
-    case "arrived_destination": return { title: "Arrived", body: direction === "outbound" ? `${firstName} has arrived at the destination (${time}).` : `${firstName} has arrived home (${time}).` };
-    case "dropped": return { title: "Trip completed", body: `${firstName}'s trip was completed at ${time}.` };
-    case "no_show": return { title: "Missed pickup", body: `${driverName} waited at the pickup point but ${firstName} was marked as a no-show (${time}). Contact support if this is a mistake.` };
-    case "reassigned":
-    case "exception": return { title: "We're arranging an update", body: `There is a problem with ${firstName}'s ride. Operations is looking for a replacement and we'll tell you what is confirmed. Nothing is confirmed yet.` };
-    default: return null;
-  }
-}
-

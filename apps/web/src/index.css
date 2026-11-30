@@ -103,3 +103,35 @@ legend { font-size: 14px; font-weight: 700; padding: 0; margin-bottom: 4px; }
 .driver-main { flex: 1; padding: 16px; display: grid; gap: 14px; align-content: start; }
 .next-card { position: sticky; top: 0; z-index: 5; border: 3px solid var(--teal); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
 .prompt { padding: 12px; border-radius: 12px; background: var(--amber-t); border: 2px solid var(--amber); font-weight: 700; }
+
+/* ---- Live trip: full-width map with a bottom sheet (mockup 02) ---- */
+.rider-shell:has(.trip-page) { height: 100vh; min-height: 0; margin: 0 auto; border-radius: 0; }
+.trip-page { position: relative; flex: 1; display: flex; min-height: 0; overflow: hidden; }
+.trip-map { position: absolute; inset: 0; z-index: 0; }
+.trip-top { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 600; display: flex; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none; }
+.trip-top > * { pointer-events: auto; text-decoration: none; background: var(--card); min-height: 44px; display: inline-flex; align-items: center; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.25); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 700; max-height: 66%; overflow-y: auto; display: grid; gap: 10px; align-content: start; padding: 6px 16px 18px; background: var(--bg); border-radius: 22px 22px 0 0; box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.25); }
+.sheet.collapsed { max-height: none; }
+.sheet-handle { display: grid; place-items: center; gap: 2px; color: var(--teal-d); font-weight: 700; width: 100%; min-height: 44px; border: 0; background: none; cursor: pointer; }
+.grab { width: 44px; height: 5px; border-radius: 9px; background: #94a3b8; }
+.sheet-title { font-size: 20px; margin: 0; }
+.stale { padding: 8px 10px; border-radius: 10px; background: var(--amber-t); border: 2px solid var(--amber); font-weight: 700; margin: 0; }
+.fresh { margin: 0; color: var(--mute); font-size: 14px; }
+.notice { padding: 10px 12px; border-radius: 12px; background: var(--amber-t); border: 1px solid var(--amber); margin: 0; font-weight: 600; }
+.notice.ok { background: var(--green-t); border-color: var(--green); }
+.avatar { width: 44px; height: 44px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--tint); color: var(--teal-d); font-weight: 700; border: 2px dashed var(--teal); }
+.steps { list-style: none; margin: 0; padding: 8px 16px; display: block; }
+.steps li { display: grid; grid-template-columns: 14px 1fr; gap: 12px; padding: 8px 0; position: relative; }
+.steps li::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); background: var(--card); margin-top: 4px; }
+.steps li.done::before { background: var(--green); border-color: var(--green); }
+.steps li.now::before { background: var(--amber); border-color: var(--amber); box-shadow: 0 0 0 5px var(--amber-t); }
+.steps li:not(:last-child)::after { content: ""; position: absolute; left: 6px; top: 26px; bottom: -8px; width: 2px; background: var(--line); }
+.sos-box { display: grid; gap: 8px; }
+.btn.sos { background: var(--red); color: #fff; position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; min-height: 56px; }
+.btn.sos .hold-bar { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.35); transform-origin: left; transform: scaleX(0); pointer-events: none; }
+.btn.sos .hold-text { position: relative; }
+.feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.feed-item.unread { border-left: 6px solid var(--teal); }
+.feed-item.high { border-left: 6px solid var(--red); background: #fff1f2; }
+.badge { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; background: var(--red); color: #fff; font-size: 12px; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .btn.sos .hold-bar { transition: none; } .leaflet-fade-anim .leaflet-popup, .leaflet-zoom-anim .leaflet-zoom-animated { transition: none !important; } }

@@ -19,6 +19,11 @@ import { broadcastStateChanges, tripLive } from "../modules/tracking/service.js"
 import type { LiveBus } from "../modules/tracking/live-bus.js";
 import { driverActionSchema } from "@rasta/shared";
 import { onboardingRouter } from "./onboarding.js";
+import { requireAuth } from "../auth/middleware.js";
+import { listNotifications, markNotificationsRead } from "../modules/notifications/feed.js";
+import { withPush } from "../modules/notifications/pipeline.js";
+import { announceSos, raiseSos } from "../modules/notifications/sos.js";
+import { sosSchema } from "@rasta/shared";
 
 const generateQuery = z.object({
   date: z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/, "Use a date like 2026-12-01").optional(),
@@ -29,6 +34,12 @@ const plannerQuery = z.object({
   date: z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/, "Use a date like 2026-12-01").optional(),
   commit: z.enum(["true", "false"]).default("true"),
 });
+
+const notificationsQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  priority: z.enum(["high"]).optional(),
+});
+const markReadSchema = z.object({ ids: z.array(z.string().min(1).max(160)).max(200).optional() });
 
 export function apiRouter(handle: DbHandle, bus: LiveBus) {
   const { db, sqlite } = handle;
@@ -44,10 +55,32 @@ export function apiRouter(handle: DbHandle, bus: LiveBus) {
     const month = typeof req.query.month === "string" ? req.query.month : todayIst().slice(0, 7);
     respond(res, () => scheduleForUser(db, req.auth!.user, month));
   });
-  router.post("/rider/trips/:id/skip", requireRole("parent", "adult"), (req, res) => respond(res, () => skipTrip(db, req.auth!.user, String(req.params.id))));
+  router.post("/rider/trips/:id/skip", requireRole("parent", "adult"), (req, res) => respond(res, () => withPush(bus, () => skipTrip(db, req.auth!.user, String(req.params.id)))));
   /** Where a ride is right now, for the rider or guardian who may see it. 404 for anyone else. */
   router.get("/rider/trips/:id/live", requireRole("parent", "adult"), (req, res) => respond(res, () => tripLive(db, req.auth!.user, String(req.params.id))));
+  /** Raise an SOS for a ride under way: a high-priority event for operations. Only the rider's own family; 404 for anyone else. */
+  router.post("/rider/trips/:id/sos", requireRole("parent", "adult"), (req, res) => {
+    const body = parseBody(sosSchema, req.body, res);
+    if (!body) return;
+    respond(res, () => {
+      const out = withPush(bus, () => raiseSos(handle, req.auth!.user, String(req.params.id), body));
+      announceSos(bus, out.ops);
+      return out.result;
+    });
+  });
   router.use("/onboarding", onboardingRouter(handle));
+
+  // Notifications: every signed-in user reads and clears only their own.
+  router.get("/notifications", requireAuth, (req, res) => {
+    const q = notificationsQuery.safeParse(req.query);
+    if (!q.success) return void sendError(res, 400, "validation_failed", q.error.issues.map((i) => i.message).join("; "));
+    respond(res, () => listNotifications(db, req.auth!.user, q.data));
+  });
+  router.post("/notifications/read", requireAuth, (req, res) => {
+    const body = parseBody(markReadSchema, req.body ?? {}, res);
+    if (!body) return;
+    respond(res, () => markNotificationsRead(db, req.auth!.user, body.ids));
+  });
 
   // Driver area: drivers only, only their own routes.
   router.get("/driver/routes", requireRole("driver"), (req, res) => respond(res, () => listDriverRoutes(db, req.auth!.user)));
@@ -57,7 +90,7 @@ export function apiRouter(handle: DbHandle, bus: LiveBus) {
     const body = parseBody(driverActionSchema, req.body, res);
     if (!body) return;
     respond(res, () => {
-      const out = applyDriverAction(handle, req.auth!.user, String(req.params.id), body);
+      const out = withPush(bus, () => applyDriverAction(handle, req.auth!.user, String(req.params.id), body));
       broadcastStateChanges(bus, out.changes);
       return out.result;
     });
@@ -80,7 +113,7 @@ export function apiRouter(handle: DbHandle, bus: LiveBus) {
   router.post("/ops/generate-trips", requireRole("ops_admin"), (req, res) => {
     const q = generateQuery.safeParse(req.query);
     if (!q.success) return void sendError(res, 400, "validation_failed", q.error.issues.map((i) => i.message).join("; "));
-    respond(res, () => generateTrips(handle, { from: q.data.date ?? addDays(todayIst(), 1), days: q.data.days, actorUserId: req.auth!.user.id }));
+    respond(res, () => withPush(bus, () => generateTrips(handle, { from: q.data.date ?? addDays(todayIst(), 1), days: q.data.days, actorUserId: req.auth!.user.id })));
   });
 
   /**
@@ -91,7 +124,7 @@ export function apiRouter(handle: DbHandle, bus: LiveBus) {
   router.post("/ops/planner/run", requireRole("ops_admin"), (req, res) => {
     const q = plannerQuery.safeParse(req.query);
     if (!q.success) return void sendError(res, 400, "validation_failed", q.error.issues.map((i) => i.message).join("; "));
-    respond(res, () => runPlanner(handle, { date: q.data.date ?? addDays(todayIst(), 1), commit: q.data.commit === "true", actorUserId: req.auth!.user.id }));
+    respond(res, () => withPush(bus, () => runPlanner(handle, { date: q.data.date ?? addDays(todayIst(), 1), commit: q.data.commit === "true", actorUserId: req.auth!.user.id })));
   });
   router.get("/ops/planner/runs", requireRole("ops_admin"), (_req, res) => respond(res, () => ({ runs: listPlannerRuns(db) })));
   router.get("/ops/planner/runs/:id", requireRole("ops_admin"), (req, res) => respond(res, () => getPlannerRun(db, String(req.params.id))));

@@ -6,6 +6,8 @@ import { DriverApp } from "./features/driver/DriverApp";
 import { Onboarding } from "./features/onboarding/Onboarding";
 import { RiderIndex, RiderToday } from "./features/rider/RiderToday";
 import { PlannerPage } from "./features/ops/PlannerPage";
+import { TripPage } from "./features/trip/TripPage";
+import { AlertsPage } from "./features/notifications/AlertsPage";
 
 export function App() {
   return (
@@ -15,6 +17,8 @@ export function App() {
         <Route index element={<RiderIndex />} />
         <Route path="today" element={<RiderToday />} />
         <Route path="onboarding" element={<Onboarding />} />
+        <Route path="trip/:id" element={<TripPage />} />
+        <Route path="alerts" element={<AlertsPage />} />
       </Route>
       <Route path="/driver" element={<AreaLayout area="driver" title="Driver" />}>
         <Route index element={<DriverApp />} />

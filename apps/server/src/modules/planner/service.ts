@@ -10,6 +10,7 @@ import {
 import { HttpError } from "../../http.js";
 import { driverEligibility } from "../../services/eligibility.js";
 import { recipientsFor } from "../../services/recipients.js";
+import { notifyTripEvent, queueForPush } from "../notifications/pipeline.js";
 import { densifyPath } from "../tracking/geo.js";
 import { planRoutes, type BusyInterval, type PlannerDriver, type PlannerPlace, type PlannerTrip } from "./planner.js";
 
@@ -127,14 +128,10 @@ export function runPlanner(handle: DbHandle, opts: RunOptions): PlannerRunView {
 
         // Tell the people who care. Driver details are seeded demo records, not a real verification.
         const t = riderOf.get(tripId)!;
-        const sub = subs.get(trip.subscriptionId)!;
-        for (const userId of recipientsFor(db, trip.riderId, sub.ownerUserId)) {
-          db.insert(notifications).values({
-            id: `nt_${runId}_${tripId}_${userId}`, userId, tripId, type: "trip_assigned", title: `Driver confirmed for ${opts.date}`,
-            body: `${t.riderName}: ${r.driverName} in a ${r.vehicleType} (${r.registration}). Pickup between ${t.windowStart} and ${t.windowEnd}. Demo data: driver details are seeded, not a real verification.`,
-            dedupeKey: `plan:${runId}:${tripId}:${userId}`, readAt: null, createdAt: stamp,
-          }).onConflictDoNothing().run();
-        }
+        notifyTripEvent(db, {
+          eventId: evId, type: "assigned", tripId, at: stamp,
+          context: { driverName: r.driverName, vehicleType: r.vehicleType, registration: r.registration, windowStart: t.windowStart, windowEnd: t.windowEnd, date: opts.date },
+        });
       }
     }
 
@@ -143,11 +140,14 @@ export function runPlanner(handle: DbHandle, opts: RunOptions): PlannerRunView {
       const trip = tripRows.get(u.tripId)!;
       const sub = subs.get(trip.subscriptionId)!;
       for (const userId of recipientsFor(db, trip.riderId, sub.ownerUserId)) {
-        db.insert(notifications).values({
+        const row = {
           id: `nt_unassigned_${u.tripId}_${userId}`, userId, tripId: u.tripId, type: "trip_unassigned", title: "We're arranging an update",
           body: `We haven't confirmed a driver for ${u.riderName}'s ${u.direction === "outbound" ? "outbound" : "return"} ride on ${opts.date} yet. Operations is looking into it and we'll tell you what is confirmed.`,
-          dedupeKey: `unassigned:${u.tripId}:${userId}`, readAt: null, createdAt: stamp,
-        }).onConflictDoNothing().run();
+          dedupeKey: `unassigned:${u.tripId}:${userId}`, priority: "normal" as const, readAt: null, createdAt: stamp,
+        };
+        if (db.insert(notifications).values(row).onConflictDoNothing().run().changes > 0) {
+          queueForPush({ id: row.id, userId, type: row.type, title: row.title, body: row.body, tripId: u.tripId, priority: "normal", createdAt: stamp, readAt: null });
+        }
       }
     }
 

@@ -2,7 +2,8 @@ import { and, between, eq, inArray, sql } from "drizzle-orm";
 import { addDays, canTransition, evaluateServiceDate, type Direction, type PlannedTrip } from "@rasta/shared";
 import { now, todayIst } from "../clock.js";
 import type { DbHandle } from "../db/client.js";
-import { auditLogs, guardians, notifications, riders, scheduleExclusions, subscriptions, tripEvents, trips } from "../db/schema.js";
+import { notifyTripEvent } from "../modules/notifications/pipeline.js";
+import { auditLogs, riders, scheduleExclusions, subscriptions, tripEvents, trips } from "../db/schema.js";
 import { HttpError } from "../http.js";
 import { loadScheduleInput } from "./schedule-input.js";
 
@@ -107,7 +108,7 @@ export function generateTrips({ db, sqlite }: DbHandle, opts: GenerateOptions): 
               db.update(trips).set({ state: "cancelled" }).where(eq(trips.id, current.id)).run();
               const evId = nextEventId(db, current.id, "cancelled_by_rules");
               db.insert(tripEvents).values({ id: evId, tripId: current.id, type: "cancelled", actorUserId: null, idempotencyKey: evId, payload: JSON.stringify({ source: "trip_generator", reason: why }), createdAt: stamp }).run();
-              notifyCancelled(db, sub.ownerUserId, sub.riderId, current.id, date, why, stamp);
+              notifyTripEvent(db, { eventId: evId, type: "cancelled", tripId: current.id, at: stamp, context: { date, reason: why } });
               report.cancelled++;
             } else if (!["skipped", "cancelled", "completed", "no_show"].includes(current.state)) {
               // Assigned or already under way: do not silently remove it. Someone has to decide (PRD section 21.3).
@@ -132,17 +133,6 @@ export function generateTrips({ db, sqlite }: DbHandle, opts: GenerateOptions): 
     }).run();
     return report;
   })();
-}
-
-/** Tells the subscription owner and any guardian with an account that a scheduled ride no longer runs, and why. */
-function notifyCancelled(db: DbHandle["db"], ownerUserId: string, riderId: string, id: string, date: string, why: string, stamp: string) {
-  const guardianUsers = db.select({ userId: guardians.userId }).from(guardians).where(eq(guardians.childRiderId, riderId)).all().map((g) => g.userId).filter((u): u is string => !!u);
-  for (const userId of new Set([ownerUserId, ...guardianUsers])) {
-    db.insert(notifications).values({
-      id: `nt_cancel_${id}_${userId}`, userId, tripId: id, type: "trip_cancelled", title: "A scheduled ride was cancelled",
-      body: `The ride on ${date} will not run. ${why}.`, dedupeKey: `gen-cancel:${id}:${userId}`, readAt: null, createdAt: stamp,
-    }).run();
-  }
 }
 
 /** True only when the latest cancellation of this trip was the generator's own, never a rider's or operator's. */

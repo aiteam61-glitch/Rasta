@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import {
   SOCKET_EVENTS, TRIP_STATE_LABELS, locationMessageSchema,
-  type OpsLocationEvent, type SessionUser, type TripLiveView, type TripLocationEvent, type TripStaleEvent, type TripState, type TripStateEvent,
+  type DriverCard, type OpsLocationEvent, type SessionUser, type TimelineStep, type TripLiveView, type TripLocationEvent, type TripPlace, type TripStaleEvent, type TripState, type TripStateEvent,
 } from "@rasta/shared";
 import type { Db, DbHandle } from "../../db/client.js";
-import { driverPositions, drivers, locationPings, routePlans, trips } from "../../db/schema.js";
+import { driverPositions, drivers, locationPings, riders, routePlans, tripEvents, trips, users, vehicles } from "../../db/schema.js";
 import { HttpError } from "../../http.js";
 import { canViewRider } from "../../services/access.js";
+import { driverEligibility } from "../../services/eligibility.js";
+import { stopDone } from "../trips/state-machine.js";
 import { assignmentsFor } from "../../services/rider-trips.js";
 import { activeRouteId, buildRouteView, currentPosition, loadRoute, type StateChange } from "../driver/service.js";
 import { distanceMeters, etaMinutes, isImpossibleJump, isStale } from "./geo.js";
@@ -81,6 +83,29 @@ function targetStop(snap: NonNullable<ReturnType<typeof loadRoute>>, trip: { id:
   return snap.stops.find((s) => s.stopType === (pickup ? "pickup" : "dropoff") && (s.tripId === trip.id || s.tripId === null));
 }
 
+/** Time spent at each stop on the way, in minutes: the driver waits for riders to board or get off. */
+const DWELL_MINUTES = 2;
+
+/**
+ * How far and how long the vehicle still has to go before it reaches this rider's next stop. It follows the route through every
+ * stop that is not finished yet (other children's pickups come first), adding a short wait at each. Straight lines at an assumed
+ * speed (Demo): there is no routing service.
+ */
+export function remainingToRider(snap: NonNullable<ReturnType<typeof loadRoute>>, trip: { id: string; state: TripState }, from: { lat: number; lng: number }) {
+  const target = targetStop(snap, trip);
+  if (!target) return null;
+  const refs = snap.trips.map((t) => ({ id: t.id, state: t.state }));
+  const path = snap.stops.filter((s) => s.seq <= target.seq && (s.seq === target.seq || !stopDone(s, refs)));
+  let meters = 0;
+  let prev: { lat: number; lng: number } = from;
+  for (const s of path) {
+    meters += distanceMeters(prev, s);
+    prev = s;
+  }
+  const intermediate = Math.max(0, path.length - 1);
+  return { meters: Math.round(meters), minutes: etaMinutes(meters) + intermediate * DWELL_MINUTES };
+}
+
 /**
  * Sends a position to the rider and guardians of each active trip on the route (one message per rider, naming only their own trip),
  * and to operations. Nobody else is in those rooms, so nobody else receives it.
@@ -90,10 +115,10 @@ export function broadcastLocation(db: Db, bus: LiveBus, r: Extract<IngestResult,
   if (!snap) return;
   const active = snap.trips.filter((t) => ACTIVE.includes(t.state));
   for (const t of active) {
-    const stop = targetStop(snap, t);
+    const left = remainingToRider(snap, t, r);
     const payload: TripLocationEvent = {
       tripId: t.id, lat: r.lat, lng: r.lng, recordedAt: r.recordedAt, receivedAt: r.receivedAt, source: r.source,
-      etaMinutes: stop ? etaMinutes(distanceMeters({ lat: r.lat, lng: r.lng }, stop)) : null,
+      etaMinutes: left?.minutes ?? null, distanceMeters: left?.meters ?? null,
     };
     bus.toRooms([rooms.rider(t.riderId)], SOCKET_EVENTS.tripLocation, payload);
   }
@@ -132,21 +157,81 @@ export function sweepStale({ db }: DbHandle, bus: LiveBus, nowMs: number): numbe
 
 // ---- Rider-facing read --------------------------------------------------------------------------------------------------------
 
-/** The latest position for one trip, if it is under way and the signed-in account may see this rider. */
+const placeOf = (s: { label: string; lat: number; lng: number } | undefined): TripPlace | null => (s ? { label: s.label, lat: s.lat, lng: s.lng } : null);
+const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+
+function timelineFor(state: TripState, direction: "outbound" | "return", events: { type: string; createdAt: string }[]): TimelineStep[] {
+  const at = (...types: string[]) => events.filter((e) => types.includes(e.type)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]?.createdAt ?? null;
+  const steps: Omit<TimelineStep, "current">[] = [
+    { key: "left_home", label: "Driver left home", done: !!at("en_route"), at: at("en_route"), detail: "On the way to pick up" },
+    { key: "boarded", label: "Boarded", done: !!at("boarded"), at: at("boarded"), detail: null },
+    { key: "on_the_way", label: "On the way", done: !!at("in_transit"), at: at("in_transit"), detail: direction === "outbound" ? "Heading to the destination" : "Heading home" },
+    { key: "arrived", label: "Arrived", done: !!at("arrived_destination", "dropped"), at: at("arrived_destination", "dropped"), detail: null },
+  ];
+  const underWay = ACTIVE.includes(state);
+  const firstOpen = steps.findIndex((x) => !x.done);
+  return steps.map((x, i) => ({ ...x, current: underWay && i === firstOpen }));
+}
+
+const BANNERS: Partial<Record<TripState, (name: string) => string>> = {
+  no_show: (n) => `${n} was marked as a no-show at pickup. Contact support if this is a mistake.`,
+  exception: () => "There is a problem with this ride. Operations is arranging an update. Nothing is confirmed yet.",
+  reassigned: () => "This ride is being reassigned. Operations is arranging an update. Nothing is confirmed yet.",
+  cancelled: () => "This ride will not run.",
+  skipped: () => "This ride was skipped.",
+};
+
+/** The latest position, driver, timeline and ETA for one trip, if the signed-in account may see this rider. */
 export function tripLive(db: Db, user: SessionUser, tripId: string): TripLiveView {
   const trip = db.select().from(trips).where(eq(trips.id, tripId)).get();
   // A trip the account cannot see looks exactly like a trip that does not exist.
   if (!trip || !canViewRider(db, user, trip.riderId)) throw new HttpError(404, "not_found", "We couldn't find that ride.");
+  const rider = db.select({ name: riders.name }).from(riders).where(eq(riders.id, trip.riderId)).get();
+  const firstName = (rider?.name ?? "Your rider").split(" ")[0]!;
   const active = ACTIVE.includes(trip.state);
   const route = trip.routePlanId ? db.select().from(routePlans).where(eq(routePlans.id, trip.routePlanId)).get() : undefined;
   const position = active && route?.driverId ? currentPosition(db, route.driverId, route.id) : null;
+  const snap = route ? loadRoute(db, route.id) : null;
+
   let eta: number | null = null;
-  if (position && route) {
-    const snap = loadRoute(db, route.id);
-    const stop = snap ? targetStop(snap, { id: trip.id, state: trip.state }) : undefined;
-    if (stop) eta = etaMinutes(distanceMeters(position, stop));
+  let distance: number | null = null;
+  if (position && snap) {
+    const left = remainingToRider(snap, { id: trip.id, state: trip.state }, position);
+    eta = left?.minutes ?? null;
+    distance = left?.meters ?? null;
   }
   const assignment = trip.routePlanId ? (assignmentsFor(db, [trip.routePlanId]).get(trip.routePlanId) ?? null) : null;
-  return { tripId: trip.id, state: trip.state, stateLabel: TRIP_STATE_LABELS[trip.state], active, position, etaMinutes: eta, assignment };
+
+  // Only this rider's own two ends of the journey are shown: never another child's home.
+  const own = snap?.stops.filter((s) => s.tripId === trip.id || s.tripId === null) ?? [];
+  const pickup = placeOf(own.find((s) => s.stopType === "pickup"));
+  const destination = placeOf(own.find((s) => s.stopType === "dropoff"));
+
+  let driver: DriverCard | null = null;
+  const driverRow = route?.driverId ? db.select().from(drivers).where(eq(drivers.id, route.driverId)).get() : undefined;
+  if (driverRow) {
+    const vehicleId = route?.vehicleId ?? driverRow.vehicleId;
+    const vehicle = vehicleId ? db.select().from(vehicles).where(eq(vehicles.id, vehicleId)).get() : undefined;
+    const eligibility = driverEligibility(db, driverRow.id, trip.serviceDate);
+    // The driver's number is shared only while the ride is confirmed or under way.
+    const callable = active || trip.state === "assigned";
+    driver = {
+      name: driverRow.name,
+      initials: initialsOf(driverRow.name),
+      vehicleType: vehicle?.type ?? "vehicle",
+      registration: vehicle?.registration ?? "",
+      phone: callable ? (db.select({ phone: users.phone }).from(users).where(eq(users.id, driverRow.userId)).get()?.phone ?? null) : null,
+      verification: eligibility.eligible
+        ? { approved: true, label: "Documents approved", detail: "Licence, badge, insurance, permit and fitness records are on file and in date. Demo: seeded records, not a real background check." }
+        : { approved: false, label: "Documents need attention", detail: "Operations is checking this driver's documents. Demo: seeded records, not a real background check." },
+    };
+  }
+
+  const events = db.select({ type: tripEvents.type, createdAt: tripEvents.createdAt }).from(tripEvents).where(eq(tripEvents.tripId, trip.id)).orderBy(asc(tripEvents.createdAt)).all();
+  return {
+    tripId: trip.id, state: trip.state, stateLabel: TRIP_STATE_LABELS[trip.state], direction: trip.direction, riderFirstName: firstName, active, position,
+    etaMinutes: eta, distanceMeters: distance, assignment, driver, timeline: timelineFor(trip.state, trip.direction, events), pickup, destination,
+    banner: BANNERS[trip.state]?.(firstName) ?? null, canSos: active,
+  };
 }
 

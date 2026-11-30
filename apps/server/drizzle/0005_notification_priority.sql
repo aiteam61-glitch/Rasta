@@ -1,0 +1,1 @@
+ALTER TABLE `notifications` ADD `priority` text DEFAULT 'normal' NOT NULL;

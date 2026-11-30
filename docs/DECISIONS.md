@@ -25,3 +25,17 @@ Choices made where the PRD is silent or leaves room. Each is something to confir
 - **Demo clock is 06:00 IST on Monday 30 Nov 2026**, before the first pickup of the day.
 - **Late skips are refused**, not sent for approval. The PRD allows approved exceptions; there is no approval flow yet.
 - **A skip's credit** is the monthly base price divided by a typical month's trips. It is recorded in the ledger but not applied to an invoice yet.
+
+## Live trip, SOS and notifications
+- **`scheduled` events make no notification.** The generator creates next week's trips every night; a notice for each would be noise. Every other trip event does.
+- **Recipients are the paying account plus guardians with an account.** A guardian without an account (a phone number only) gets nothing: there is no SMS in the prototype.
+- **SOS is a trip event, not a new incident system.** It is saved as an `sos` event, an audit entry and high-priority notifications. There is no incident table, assignment or resolution flow yet (the PRD's SOS handling is P1). It is shown as Demo and states that no emergency service is contacted.
+- **SOS is for active rides only.** A second press within 2 minutes, or a retry with the same key, returns the first alert instead of creating another.
+- **The verified badge means "documents approved", nothing more.** It is computed from the seeded driver and vehicle documents for the ride's date, labelled Demo, and the text says it is not a background check. A driver with an expired licence shows "Documents need attention".
+- **Photos are placeholders.** The driver card draws initials and says so. The mockup's "verified, 6 years driving" and "backup assigned within 3 minutes" are not shown: neither is something the system can honestly claim.
+- **The driver's phone number is shown only while the ride is confirmed or under way.** It is hidden after the ride and before a driver is confirmed.
+- **ETA follows the rest of the route.** Straight lines at 22 km/h with a 1.3 road factor, plus 2 minutes at each unfinished stop before the rider's own, so a later pickup takes longer than a straight line to it. It is labelled an estimate.
+- **A rider sees only their own pickup and drop-off.** Other children's homes on a shared route are never in the payload.
+- **Browser notifications only work while a tab is open.** There is no service worker or push server. They are shown only after the person turns them on, and the permission is re-checked when they return to the tab.
+- **Notifications are pushed after the request succeeds.** Services queue them in an outbox; the route sends them once the transaction has committed and drops them if it failed.
+- **Notification priority** is a column (`normal` or `high`), added by an additive migration. SOS, route deviation, and "driver can't do a route" (for ops) are high.

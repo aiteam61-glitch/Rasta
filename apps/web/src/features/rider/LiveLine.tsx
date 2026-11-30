@@ -3,6 +3,7 @@ import { SOCKET_EVENTS, STALE_AFTER_SECONDS, type TripLiveView, type TripLocatio
 import { useApi } from "../../api";
 import { DemoBadge } from "../../components/DemoBadge";
 import { getSocket } from "../../socket";
+import { lastUpdated } from "../trip/format";
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", second: "2-digit" });
 
@@ -41,7 +42,7 @@ export function LiveLine({ tripId, onStateChange }: { tripId: string; onStateCha
 
   const ageSeconds = Math.max(0, Math.round((now - Date.parse(pos.receivedAt)) / 1000));
   if (ageSeconds > STALE_AFTER_SECONDS) {
-    return <p role="alert">⚠ Location last updated at {clock(pos.receivedAt)}. The driver may be out of signal, so this may not be where they are now.</p>;
+    return <p role="alert">⚠ {lastUpdated(ageSeconds)} ({clock(pos.receivedAt)}). The driver may be out of signal, so this may not be where they are now.</p>;
   }
   return (
     <p role="status">

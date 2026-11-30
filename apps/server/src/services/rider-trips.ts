@@ -6,7 +6,8 @@ import {
 } from "@rasta/shared";
 import { now, todayIst } from "../clock.js";
 import type { Db } from "../db/client.js";
-import { auditLogs, credits, drivers, notifications, places, riders, routePlans, skips, subscriptions, tripEvents, trips, vehicles } from "../db/schema.js";
+import { notifyTripEvent } from "../modules/notifications/pipeline.js";
+import { auditLogs, credits, drivers, places, riders, routePlans, skips, subscriptions, tripEvents, trips, vehicles } from "../db/schema.js";
 import { HttpError } from "../http.js";
 import { canViewRider, riderIdsForUser } from "./access.js";
 import { loadScheduleInput } from "./schedule-input.js";
@@ -216,11 +217,7 @@ export function skipTrip(db: Db, user: SessionUser, tripIdValue: string): SkipRe
       id: `aud_skip_${trip.id}`, actorUserId: user.id, action: "trip.skipped", entityType: "trip", entityId: trip.id,
       before: JSON.stringify({ state: trip.state }), after: JSON.stringify({ state: "skipped", creditPaise: amount }), reason: "Rider skip before cut-off", createdAt: stamp,
     }).run();
-    tx.insert(notifications).values({
-      id: `nt_skip_${trip.id}`, userId: user.id, tripId: trip.id, type: "trip_skipped", title: "Ride skipped",
-      body: `You skipped the ${trip.direction === "outbound" ? "outbound" : "return"} ride on ${trip.serviceDate}. A credit of ₹${(amount / 100).toLocaleString("en-IN")} will show on your next invoice.`,
-      dedupeKey: `skip:${trip.id}:${user.id}`, readAt: null, createdAt: stamp,
-    }).run();
+    notifyTripEvent(tx as never, { eventId: evId, type: "skipped", tripId: trip.id, at: stamp, context: { date: trip.serviceDate, creditPaise: amount } });
     return { tripId: trip.id, state: "skipped" as const, creditPaise: amount, alreadySkipped: false };
   });
 }

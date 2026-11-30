@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { SessionUser } from "@rasta/shared";
 import { api, ApiError, useApi } from "../api";
 import { DemoBadge } from "../components/DemoBadge";
+import { useNotifications } from "../features/notifications/notifications";
 
 function Status({ loading, error }: { loading: boolean; error: ApiError | null }) {
   if (loading) return <p role="status" className="text-slate-600">Loading…</p>;
@@ -21,6 +22,8 @@ export function OpsHome() {
   const { data, error, loading, reload } = useApi<OpsSummary>("/api/ops/summary");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const { notifications, markRead } = useNotifications();
+  const alerts = notifications.filter((n) => n.priority === "high" && !n.readAt);
 
   async function reset() {
     if (!window.confirm("Reset all demo data back to the seeded scenario? Trips, events and changes made since seeding will be lost.")) return;
@@ -42,6 +45,23 @@ export function OpsHome() {
       <h1 className="text-2xl font-semibold">Operations overview</h1>
       <p className="mt-1 text-sm text-slate-600">Live trips, planner and exceptions arrive in later milestones. Below is the real database state.</p>
       <div className="mt-4 space-y-3">
+        <section aria-label="Alerts needing attention" className="rounded-lg border-2 border-red-300 bg-red-50 p-3">
+          <h2 className="text-lg font-semibold">Alerts needing attention {alerts.length > 0 && <span className="badge">{alerts.length}</span>}</h2>
+          {alerts.length === 0 ? (
+            <p className="text-sm text-slate-700">✔ No open high-priority alerts.</p>
+          ) : (
+            <ul className="mt-2 space-y-2">
+              {alerts.map((n) => (
+                <li key={n.id} role="alert" className="rounded-lg border border-red-300 bg-white p-3">
+                  <p className="font-semibold">⚠ {n.title} <DemoBadge>Demo</DemoBadge></p>
+                  <p className="text-sm">{n.body}</p>
+                  <p className="text-xs text-slate-600">{new Date(n.createdAt).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" })} IST</p>
+                  <button type="button" className="mt-2 min-h-11 rounded-lg bg-teal-800 px-4 text-white" onClick={() => void markRead([n.id])}>Acknowledge</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
         <Status loading={loading} error={error} />
         {data && (
           <>

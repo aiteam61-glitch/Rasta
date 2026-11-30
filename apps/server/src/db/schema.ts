@@ -480,6 +480,8 @@ export const notifications = sqliteTable(
     body: text("body").notNull(),
     /** Prevents duplicate notifications for the same event and recipient on retry. */
     dedupeKey: text("dedupe_key").notNull(),
+    /** High priority is for operations: an SOS or a deviation. */
+    priority: text("priority", { enum: ["normal", "high"] }).notNull().default("normal"),
     readAt: text("read_at"),
     createdAt: text("created_at").notNull(),
   },

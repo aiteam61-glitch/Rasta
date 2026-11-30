@@ -81,6 +81,7 @@ function RiderSection({ r, today, onChanged }: { r: TodayRiderView; today: strin
             <p className="big">{when(next.pickupDate, today)}, {to12(next.windowStart)}</p>
             <p>{directionLabel(next.direction, r.kind)}. Pickup between {to12(next.windowStart)} and {to12(next.windowEnd)}.</p>
             <LiveLine tripId={next.id} onStateChange={onChanged} />
+            {next.assignment && <Link className="btn alt" to={`/rider/trip/${next.id}`}>🗺 Open live map</Link>}
             {next.assignment ? (
               <p>Driver {next.assignment.driverName}, {next.assignment.vehicleType} {next.assignment.registration}. <DemoBadge>Demo record</DemoBadge></p>
             ) : (

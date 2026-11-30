@@ -22,7 +22,7 @@ const app = createApp(handle, bus);
 const httpServer = createServer(app);
 const live = attachLive(httpServer, handle, bus);
 
-const nightlyJob = startNightlyJob(handle);
+const nightlyJob = startNightlyJob(handle, bus);
 httpServer.on("close", () => {
   nightlyJob?.stop();
   live.close();

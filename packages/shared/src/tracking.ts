@@ -19,6 +19,10 @@ export const SOCKET_EVENTS = {
   tripStale: "trip:stale",
   opsLocation: "ops:location",
   opsState: "ops:state",
+  /** A new in-app notification for the signed-in user (sent to that user's own room only). */
+  notificationNew: "notification:new",
+  /** A rider raised an SOS: sent to operations. */
+  opsSos: "ops:sos",
 } as const;
 
 const lat = z.number().min(-90).max(90);
@@ -147,15 +151,98 @@ export interface DriverActionResult {
   route: DriverRouteView;
 }
 
+/** The driver as a rider sees them. Shown only once a driver is confirmed for the trip. */
+export interface DriverCard {
+  name: string;
+  /** There are no real photos in the prototype: the app draws initials and labels them as a demo placeholder. */
+  initials: string;
+  vehicleType: string;
+  registration: string;
+  /** Only while the trip is confirmed or under way; null before and after. Demo numbers are fictitious. */
+  phone: string | null;
+  verification: {
+    /** True when the driver is approved and every required document is on file and in date. Seeded demo records, not a real background check. */
+    approved: boolean;
+    label: string;
+    detail: string;
+  };
+}
+
+export interface TimelineStep {
+  key: "left_home" | "boarded" | "on_the_way" | "arrived";
+  label: string;
+  done: boolean;
+  /** The step happening now. */
+  current: boolean;
+  /** When it happened, from the trip's saved events. */
+  at: string | null;
+  detail: string | null;
+}
+
+export interface TripPlace {
+  label: string;
+  lat: number;
+  lng: number;
+}
+
 export interface TripLiveView {
   tripId: string;
   state: TripState;
   stateLabel: string;
+  direction: Direction;
+  riderFirstName: string;
   /** The trip is under way, so a position may be shared with you. */
   active: boolean;
   position: LivePosition | null;
+  /** Minutes along the remaining route to this rider's next stop (their pickup, or their drop-off). A straight-line estimate. */
   etaMinutes: number | null;
+  distanceMeters: number | null;
   assignment: { driverName: string; vehicleType: string; registration: string } | null;
+  driver: DriverCard | null;
+  timeline: TimelineStep[];
+  /** Only this rider's own pickup and destination: never other riders' homes. */
+  pickup: TripPlace | null;
+  destination: TripPlace | null;
+  /** Plain-language note when the trip has a problem (no-show, exception, cancelled). */
+  banner: string | null;
+  /** SOS can be raised only while the ride is under way. */
+  canSos: boolean;
+}
+
+/** What operations receives when a rider raises an SOS. Operations is privileged, so it names the rider. */
+export interface OpsSosEvent {
+  eventId: string;
+  tripId: string;
+  at: string;
+  riderName: string;
+  raisedBy: string;
+  driverName: string | null;
+  routePlanId: string | null;
+  vehiclePosition: { lat: number; lng: number; receivedAt: string } | null;
+}
+
+export const sosSchema = z.object({ idempotencyKey: key, location: locationHint });
+export interface SosResult {
+  eventId: string;
+  at: string;
+  /** True when an SOS for this ride was raised moments ago, so nothing new was created. */
+  alreadyRaised: boolean;
+}
+
+export type NotificationPriority = "normal" | "high";
+export interface NotificationView {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  tripId: string | null;
+  priority: NotificationPriority;
+  createdAt: string;
+  readAt: string | null;
+}
+export interface NotificationFeed {
+  notifications: NotificationView[];
+  unread: number;
 }
 
 /** Payloads the server sends to riders, guardians and ops. A rider's payload names only that rider's own trip. */
@@ -163,6 +250,7 @@ export interface TripLocationEvent {
   tripId: string;
   lat: number;
   lng: number;
+  distanceMeters: number | null;
   recordedAt: string;
   receivedAt: string;
   source: "device" | "simulator";
